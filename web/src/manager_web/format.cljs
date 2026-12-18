@@ -138,6 +138,7 @@
                                   " in " (get-in trigger [:scm :repository]))
       (= :schedule type) "Started by the platform (schedule)"
       (and (= :webhook type) (:webhook-name trigger)) (str "Started by the platform (webhook " (:webhook-name trigger) ")")
+      (and (= :api type) (:client trigger)) (str "Started through the API by " (:client trigger))
       (nil? type) "Started by the platform"
       :else (str "Started by the platform (" (words (:type trigger)) ")"))))
 

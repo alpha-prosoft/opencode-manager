@@ -105,8 +105,10 @@
 
 (deftest who-started-a-run
   (is
-   (= ["Team session · started by bob" "Started by the platform (schedule)" "Started by the platform (webhook)"]
-      (mapv format/trigger-label [{:type "team_session" :by "bob"} {:type "schedule"} {:type "webhook"}]))))
+   (= ["Team session · started by bob" "Started by the platform (schedule)" "Started by the platform (webhook)"
+       "Started through the API by review-poller"]
+      (mapv format/trigger-label [{:type "team_session" :by "bob"} {:type "schedule"} {:type "webhook"}
+                                  {:type "api" :client "review-poller" :key "acme/infrastructure#12"}]))))
 
 (deftest possessives
   (is
