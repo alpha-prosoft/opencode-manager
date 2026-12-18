@@ -17,7 +17,7 @@
   (contains? (set active-statuses) (:status run)))
 
 (defn platform-created?
-  "True for a run the platform started on its own (a trigger, a schedule, a
+  "True for a run the platform started on its own (a webhook, the automation API, a
    follow-up of such a run): it works with team credentials."
   [run]
   (true? (:platform-started run)))

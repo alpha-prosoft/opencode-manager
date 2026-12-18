@@ -1126,3 +1126,28 @@
           (api/sync! system)]
       (is
        (string/includes? (get-in summary ["acme" :teams "team" :error]) "MANAGER_TENANTS_FILE")))))
+
+(deftest a-workflow-runs-in-a-space-of-its-team-on-the-spaces-harness
+  (mock/with-mock-dal
+    (let [roots
+          (support/temp-dir)
+
+          {:keys [system]}
+          (f/build! roots (f/tenant-json roots)
+                    {"team.json" {:spaces [{:id "reviews" :name "Code review" :harness "h"}]}
+                     "agents/a.json" f/agent-spec
+                     "harnesses/h.json" f/harness
+                     "harnesses/other.json" f/harness
+                     "workflows/shared.json" (assoc workflow :space "reviews")
+                     "workflows/elsewhere.json" (assoc workflow :space "nope")
+                     "workflows/mismatch.json" (assoc workflow :space "reviews" :harness "other")})]
+      (is
+       (= []
+          (f/errors-of system :workflows "shared")))
+      (is
+       (= [{:id "reviews" :name "Code review" :description "" :harness "h" :visibility :team}]
+          (:spaces (api/team system "acme" "team"))))
+      (is
+       (some-error? "space nope is not in the team's team.json spaces" (f/errors-of system :workflows "elsewhere")))
+      (is
+       (some-error? "space reviews runs on harness h" (f/errors-of system :workflows "mismatch"))))))

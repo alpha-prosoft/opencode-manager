@@ -156,7 +156,7 @@ sequenceDiagram
   X->>E: :record-run-session
 ```
 
-- `:start-run` checks that the caller works in the team, that the workflow exists and its inputs are valid, that the caller has the credentials the team requires, and that the team may run another session. A run the platform starts (trigger, schedule, webhook, CI follow-up) skips the person's checks; its session limit is checked when the executor prepares the session.
+- `:start-run` checks that the caller works in the team, that the workflow exists and its inputs are valid, that the caller has the credentials the team requires, and that the team may run another session. Runs are started by people, by webhooks and by outside systems through the automation API; the manager itself starts only CI follow-ups. A run the platform starts (automation API, webhook, CI follow-up) skips the person's checks; its session limit is checked when the executor prepares the session.
 - The session id is derived from the run id, so preparing twice finds the same session.
 - The executor writes the sandbox configuration to the session's storage, then sends `:create-session`. `:session-start-requested` only sets `:pending :start` on the session; the `:sessions-lifecycle` job starts the container and records `:record-session-started` (or `:record-session-failed`).
 - `:record-run-session` moves the run to `:running`.
@@ -406,7 +406,7 @@ Queries read session aggregates and directory rows, then live state: the contain
 
 ### Runs
 
-Events are on the run aggregate, except those of triggers and schedules, which have their own.
+Events are on the run aggregate.
 
 | Command | Called by | Events | Effects / follow-up |
 |---|---|---|---|
@@ -432,13 +432,10 @@ Events are on the run aggregate, except those of triggers and schedules, which h
 | `:fail-run` | platform | `:run-failed` | Row |
 | `:record-run-session-released` | platform | `:run-session-released` | Row |
 | `:record-run-notified` | platform | `:run-notified` | Row |
-| `:mark-trigger-items-seen` | platform | `:trigger-items-seen` on the trigger | None |
-| `:register-schedule` | platform | `:schedule-registered` on the schedule | Row in the team's `:schedules` |
-| `:record-schedule-run` | platform | `:schedule-ran` on the schedule | Row in the team's `:schedules` |
 
 A run's row is in its team's `:runs` and in the `:runs` of the person it acts for. The fifteen commands from `:mark-run-preparing` to `:fail-run` write nothing on a finished or missing run, so a step that races a cancel changes nothing; `:record-run-session-released` and `:record-run-notified` are the two that still apply to a finished run.
 
-Queries read directory rows for lists (`:list-runs`, `:list-pending-runs`, `:list-schedules`), the run aggregate for one run (`:get-run`, with its session's live state), the registry (`:get-fork-grants`) and the SCM provider (`:list-open-pull-requests`).
+Queries read directory rows for lists (`:list-runs`, `:list-pending-runs`), the run aggregate for one run (`:get-run`, with its session's live state), the registry (`:get-fork-grants`) and the SCM provider (`:list-open-pull-requests`).
 
 ### Credentials
 
@@ -491,6 +488,7 @@ Queries read directory rows for the list, the webhook aggregate for one webhook 
 | `PUT /api/credentials/{id}`, `/api/teams/{team}/credentials/{id}`, `/api/admin/credentials/{id}` | public | Seals the value, then `:set-my-credential`, `:set-team-credential` or `:set-tenant-credential` |
 | `PUT /api/webhooks/{id}`, `POST …/rotate`, `POST …/test` | public | Seals the secret, then `:save-webhook` or `:set-webhook-secret`; the test calls the public endpoint |
 | `/hooks/{tenant}/{id}` | public | `:start-run` and `:record-webhook-delivery` as the platform |
+| `POST /api/v1/{tenant}/teams/{team}/workflows/{workflow}/runs`, `GET /api/v1/{tenant}/runs/{run-id}` | public | The [automation API](api.md): `:start-run` as the platform for an API client of the tenant; the run's state |
 | `GET /sessions/{owner}/{id}` | public | Nothing: redirects to the session host with a one-time handoff token |
 | `GET /api/gateway/auth` (forward auth), session hosts | public | `:start-session` when the session is stopped; `:touch-session` at most every five minutes |
 | `GET /api/sessions/{id}/audit/export`, `GET /metrics` | public | Queries only |
@@ -501,7 +499,7 @@ Queries read directory rows for the list, the webhook aggregate for one webhook 
 
 ## Workers
 
-Jobs run on one scheduled pool (`manager-svc.workers`). A failing run of a job is logged as `Job failed <id>` and retried at the next interval. State lives in aggregates, so a job only reconciles.
+Jobs run on one scheduled pool (`manager-svc.workers`). A failing run of a job is logged as `Job failed <id>` and retried at the next interval. State lives in aggregates, so a job only reconciles. The manager keeps what each job did last in the process; **Admin → Background jobs** shows it (query `:list-jobs`), and an operator runs a job now from there (`:run-job`).
 
 | Job | Runs | Reads | Does | Records with |
 |---|---|---|---|---|
@@ -513,11 +511,9 @@ Jobs run on one scheduled pool (`manager-svc.workers`). A failing run of a job i
 | `:sessions-reap-requests` | Every 60 s, reactive | `:get-idle-stop-request` | The same for tenants whose admin asked | `:stop-session` |
 | `:sessions-prepare-backend` | At start, then daily | Nothing | On Docker, makes sure the session image is present; nothing on Kubernetes | Nothing |
 | `:run-executor` | Every 10 s, reactive | `:list-pending-runs`, each run, its session | Advances every run that needs work on a pool of 8 threads: Git, SCM, OpenCode in the session, CI through its MCP server, the team's notification webhook | The run commands of the table above; `:create-session`, `:label-session`, `:start-session`, `:stop-session`; `:start-run` for a CI follow-up |
-| `:pull-request-triggers` | Every 60 s | `:get-schedule-states`, `:get-trigger-items`, the registry | Lists open pull requests at the SCM provider for due triggers | `:register-schedule`, `:start-run`, `:mark-trigger-items-seen`, `:record-schedule-run` |
-| `:run-schedules` | Every 60 s | `:get-schedule-states`, the registry | Starts the runs of due schedules | `:register-schedule`, `:start-run`, `:record-schedule-run` |
 | `:audit-collector` | Every 5 s | Running sessions, `:list-audit-keys` | Keeps one follower per running session on OpenCode's event stream | `:append-audit` |
 
-Reactive jobs are kicked after every `/api/command`, every edge endpoint that sends a command, a submitted result, a started webhook run and a fired trigger. Run ids of triggers, schedules and CI follow-ups are derived from what started them, so a run is never started twice when a job is interrupted.
+Reactive jobs are kicked after every `/api/command`, every edge endpoint that sends a command, a submitted result, a started webhook run and a run started through the automation API. No job decides when a workflow starts: people, webhooks and schedulers calling the [automation API](api.md) do. The run id of a CI follow-up is derived from the run and build that started it, and the run id of a call with an `Idempotency-Key` from that key, so a run is never started twice when a job or a caller repeats itself.
 
 ## Where to look when something is stuck
 

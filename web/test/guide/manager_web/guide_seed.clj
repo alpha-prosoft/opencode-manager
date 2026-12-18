@@ -305,7 +305,7 @@
   []
   (s/as! "alice")
   (wait-for "first scheduled run in Operations" (* 20 60 1000)
-            #(some (fn [row] (= "platform:schedule" (:created-by row))) (s/query :list-runs :team-id "ops")))
+            #(some (fn [row] (= "platform:api" (:created-by row))) (s/query :list-runs :team-id "ops")))
   (quiet!))
 
 (defn scripted-llm?

@@ -29,6 +29,10 @@
   "Where a sandbox finds its config files (read-only)."
   backend/config-mount)
 
+(def workspace-mount
+  "Where a sandbox finds its workspace."
+  links/workspace-dir)
+
 (defn platform-owned?
   "True for a session a platform run started: it works with team credentials."
   [session]

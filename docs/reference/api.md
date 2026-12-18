@@ -35,7 +35,7 @@ Content-Type: application/json
 | `200` `{"run-id": "…", "status": "…", "existing": true, …}` | This `Idempotency-Key` already started the run; nothing new started. |
 | `401` | No token, a wrong one, or an unknown tenant. |
 | `403` `{"detail": "…"}` | The client isn't granted the team. |
-| `422` `{"detail": "…"}` | Unknown workflow, invalid inputs, the team's session limit, a key over 200 characters. |
+| `422` `{"detail": "…"}` | Unknown workflow, invalid inputs, a key over 200 characters. A run that can't get a session because the team is at its session limit is accepted and fails afterwards with that message. |
 
 **Idempotency.** With an `Idempotency-Key` the run's id is derived from the tenant, the client and the key, so one key is one run however often it is sent: retries, restarts and overlapping polls never start a second session. Name what the run is for: `<repository>#<pull request>` reviews a pull request once, `<repository>#<pull request>@<commit>` once per commit. Without the header every call starts a run.
 

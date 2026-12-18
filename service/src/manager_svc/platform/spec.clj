@@ -341,6 +341,19 @@
    [:scm (scm-source :credentials-optional)]
    (optional :ci ci-project)))
 
+(def space
+  "A shared OpenCode server of the team: one sandbox, built from the
+   harness, that every run of a workflow naming the space works on, each in
+   its own conversation and folder. It is a team session (the platform owns
+   it, team and tenant credentials only) that everyone it is visible to sees
+   whole, with every conversation in it."
+  (closed
+   [:id identifier]
+   (defaulted :name "" string?)
+   (defaulted :description "" string?)
+   [:harness identifier]
+   (defaulted :visibility :team (enum :team :tenant))))
+
 (def team-config
   "A team's own configuration (.platform/team.json). Leaving out
    llm_connections or mcp_servers means every one the tenant grants the team."
@@ -350,6 +363,7 @@
    (optional :llm-connections [:vector team-llm-connection])
    (optional :mcp-servers [:vector identifier])
    (defaulted :projects [] [:vector project])
+   (defaulted :spaces [] [:vector space])
    (defaulted :required-credentials [] [:vector secret-name])))
 
 (def agent-spec
@@ -418,6 +432,7 @@
    [:agent identifier]
    [:harness identifier]
    (optional :project identifier)
+   (optional :space identifier)
    (defaulted :trigger {:type :manual} trigger)
    (defaulted :options {} free-map)
    (defaulted :visibility :team (enum :team :tenant))))
@@ -655,6 +670,7 @@
         (for [[label ids] [["llm connection" (map :id (:llm-connections config))]
                            ["MCP server" (:mcp-servers config)]
                            ["project" (map :id (:projects config))]
+                           ["space" (map :id (:spaces config))]
                            ["required credential" (:required-credentials config)]]
               :let [repeated (duplicates ids)]
               :when (seq repeated)]

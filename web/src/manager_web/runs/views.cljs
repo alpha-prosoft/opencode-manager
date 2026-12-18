@@ -32,8 +32,8 @@
   [me team-id]
   (cond
     (empty? (:teams me)) (str "Runs of your teams' workflows. You're in " (:tenant me) " but not in a team yet, so there are none to show.")
-    team-id (str "Every workflow run of " (roles/team-name me team-id) ": started by hand, on a schedule, or by a new pull request.")
-    :else "Every workflow run in your teams: started by hand, on a schedule, or by a new pull request."))
+    team-id (str "Every workflow run of " (roles/team-name me team-id) ": started by hand, or by an outside system through the API or a webhook.")
+    :else "Every workflow run in your teams: started by hand, or by an outside system through the API or a webhook."))
 
 (defn main-panel
   []

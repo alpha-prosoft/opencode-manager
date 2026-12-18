@@ -107,3 +107,18 @@
 (defn team
   [system tenant team-id]
   (kebab (platform/team system tenant team-id)))
+
+(defn space
+  "A space of the team ({:id :name :description :harness :visibility}), or nil."
+  [system tenant team-id space-id]
+  (when space-id
+    (some #(when (= space-id (:id %)) (update % :visibility enum))
+          (:spaces (team system tenant team-id)))))
+
+(defn space-workflows
+  "The team's valid workflows that run in the space."
+  [system tenant team-id space-id]
+  (vec (for [definition (platform/workflows system tenant team-id)
+             :let [found (workflow system tenant team-id (:id definition))]
+             :when (and found (= space-id (:space found)))]
+         found)))

@@ -341,6 +341,20 @@
         (str "is started by an outside system, but credential " secret
              " only has personal values; let the tenant or team provide it too (provided_by)")))))
 
+(defn- check-space
+  "A workflow runs in a space of its team, on the space's harness."
+  [team workflow]
+  (when-let [space-id
+             (:space workflow)]
+    (let [space
+          (some #(when (= space-id (:id %)) %) (:spaces team))]
+      (cond
+        (nil? space)
+        [(str "space " space-id " is not in the team's team.json spaces")]
+
+        (not= (:harness space) (:harness workflow))
+        [(str "space " space-id " runs on harness " (:harness space) "; set the workflow's harness to it")]))))
+
 (defn- check-review-source
   [workflow options]
   (when (= "review" (:activity workflow))
@@ -402,6 +416,7 @@
                                 (check-ci platform team loaded options delivery)
                                 grant-errors
                                 (check-automation platform loaded workflow used)
+                                (check-space team workflow)
                                 (check-review-source workflow options)))})))))
 
 (defn- check-workflow
@@ -571,7 +586,7 @@
 (defn team-entry
   "A team as the platform uses it: its tenant.json entry with its tenant and
    what its team.json grants (:budget :llm-connections :mcp-servers
-   :projects) and requires of its members (:required-credentials)."
+   :projects :spaces) and requires of its members (:required-credentials)."
   [tenant-name tenant-spec entry config]
   (assoc entry
          :tenant tenant-name
@@ -579,6 +594,7 @@
          :llm-connections (spec/team-llm-connections tenant-spec (:id entry) config)
          :mcp-servers (spec/team-mcp-servers tenant-spec (:id entry) config)
          :projects (vec (:projects config))
+         :spaces (vec (:spaces config))
          :required-credentials (vec (:required-credentials config))))
 
 (defn- read-team-config

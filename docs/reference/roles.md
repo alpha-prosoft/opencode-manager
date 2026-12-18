@@ -15,7 +15,7 @@ Membership and roles come only from the claims in a person's token, through the 
 
 A tenant admin is an admin of every team of the tenant, also of teams they are not a member of. The UI says so ("tenant admin, not a member") and marks what they see only because of that role.
 
-The username `platform` is the platform itself and never a person. Runs and sessions started by schedules, triggers, webhooks and **Team session** belong to it.
+The username `platform` is the platform itself and never a person. Runs and sessions started through the automation API, by webhooks and with **Team session** belong to it.
 
 ## What each role can do
 
@@ -133,7 +133,7 @@ Through the API, starting a session you may not work in answers 409 with a short
 A team session belongs to the team, not to a person. It comes from:
 
 - a team admin selecting **Team session** (shared with the team or the tenant, never **Only me**; only interactive workflows);
-- a schedule, a pull request trigger or a webhook.
+- an outside system starting a workflow through the automation API or a webhook.
 
 Team sessions work with the team's credentials, else the tenant's, never a person's. Only the team's members and tenant admins may work in them, however widely they are shared.
 

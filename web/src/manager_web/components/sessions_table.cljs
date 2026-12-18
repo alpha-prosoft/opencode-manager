@@ -15,7 +15,7 @@
 
 (defn team-session?
   "Sessions the platform owns for a team (started by :start-team-session, a
-   trigger or a schedule) work with the team's credentials."
+   webhook or the automation API) work with the team's credentials."
   [session]
   (true? (:team-session session)))
 

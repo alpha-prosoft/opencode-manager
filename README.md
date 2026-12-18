@@ -45,7 +45,7 @@ Everything beyond this page is on the documentation site: <https://alpha-prosoft
 | Every `MANAGER_*` setting and Helm value | [Server settings](https://alpha-prosoft.github.io/opencode-manager/reference/settings/) |
 | `tenant.json`: LLM connections, images, credentials, MCP servers, teams, sources | [tenant.json](https://alpha-prosoft.github.io/opencode-manager/reference/tenant-json/) |
 | `team.json`: budget, limits, projects, required credentials | [team.json](https://alpha-prosoft.github.io/opencode-manager/reference/team-json/) |
-| Agents, harnesses, workflows, triggers, activities, SCM providers | [Workflows, agents and harnesses](https://alpha-prosoft.github.io/opencode-manager/reference/definitions/) |
+| Agents, harnesses, workflows, activities, SCM providers | [Workflows, agents and harnesses](https://alpha-prosoft.github.io/opencode-manager/reference/definitions/) |
 | Who provides a credential, which value a call uses, required credentials | [Credentials](https://alpha-prosoft.github.io/opencode-manager/reference/credentials/) |
 | Webhooks: endpoint, authentication, mapping, status codes | [Webhooks](https://alpha-prosoft.github.io/opencode-manager/reference/webhooks/) |
 | Pull request reviews, delivering changes, following builds, Gerrit and Jenkins | [Automate the work](https://alpha-prosoft.github.io/opencode-manager/story/automate/) |
@@ -129,8 +129,9 @@ repositories and the Kubernetes installation are in
 
 The manager is written in Clojure: an [edd-core](https://github.com/alpha-prosoft/edd-core) event-sourced service
 and an [edd-core-web](https://github.com/alpha-prosoft/edd-core-web) re-frame UI on MUI. State lives in edd
-aggregates (Postgres, or in memory for development); background workers start sandboxes, drive runs, poll pull
-requests and stop idle sessions. [AGENTS.md](AGENTS.md) describes the architecture, the API contract and the
+aggregates (Postgres, or in memory for development); background workers start sandboxes, drive runs and stop
+idle sessions. When a workflow starts is decided outside the manager: by people, webhooks and schedulers calling the
+automation API (`it/poller` is a reference one). [AGENTS.md](AGENTS.md) describes the architecture, the API contract and the
 conventions.
 
 ```
@@ -186,7 +187,7 @@ make docs         # checks and builds the site
   that answers chat completions from `scenarios.json`, a fixed list of assistant turns (text and tool calls) per
   task. It keeps no state and calls no model. The manager's LLM gateway reaches it; sandboxes do not.
 - `SEED_VARIANT=docs it/scripts/seed-local-repos.sh` publishes the docs variant of the example tenants: their LLM
-  connection points at `llm-script` (same id, models and prices; its secret and the other operator secrets are the placeholders in `it/deploy/docs-secrets`, never a real token), the scheduled workflow runs every 8 minutes, and
+  connection points at `llm-script` (same id, models and prices; its secret and the other operator secrets are the placeholders in `it/deploy/docs-secrets`, never a real token), the poller runs with `it/poller/examples/acme-docs.json` (the scheduled workspace every 8 minutes), and
   every repository is one commit with a fixed date. `it/examples/` itself is never changed.
 - `clojure -M:guide` first plays the cast (`web/test/guide/manager_web/guide_seed.clj`): the people of acme start
   runs, share sessions, add credentials and call a webhook, in a fixed order under fixed ids. A stack that already

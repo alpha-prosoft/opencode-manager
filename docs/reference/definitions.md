@@ -12,7 +12,7 @@ This page is for team admins who write the definition files in a team repository
 ```
 
 - The file name without `.json` is the definition's id. Ids match `^[a-z0-9][a-z0-9-]{0,62}$`.
-- Unknown fields are refused, except inside a workflow's `options` (checked against the activity) and a schedule's `inputs`.
+- Unknown fields are refused, except inside a workflow's `options` (checked against the activity).
 - `"$schema"` is allowed in every file and ignored by the platform. Schemas: [agents](https://github.com/alpha-prosoft/opencode-manager/blob/main/schemas/agents.schema.json), [harnesses](https://github.com/alpha-prosoft/opencode-manager/blob/main/schemas/harnesses.schema.json), [workflows](https://github.com/alpha-prosoft/opencode-manager/blob/main/schemas/workflows.schema.json).
 - Paths to other files (`prompt_file`, `guidelines_file`, skills, …) are relative to `.platform/` and can't leave it, not even through symbolic links.
 - Every definition is validated at each sync. An invalid one is listed with its reason on the team's page and can't be used.
@@ -77,7 +77,7 @@ The harness is turned into an OpenCode configuration that is mounted read-only i
 
 ## Workflow
 
-`.platform/workflows/<id>.json`: a trigger wired to an activity.
+`.platform/workflows/<id>.json`: an activity with an agent and a harness, and who starts it.
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
@@ -86,8 +86,8 @@ The harness is turned into an OpenCode configuration that is mounted read-only i
 | `activity` | activity id | required | `session`, `review`, `implement` or `analysis`. |
 | `agent` | agent id | required | An agent of the team. |
 | `harness` | harness id | required | A harness of the team. |
-| `project` | project id | none | A project of the team's `team.json`. It fills in what the trigger and options leave out. |
-| `trigger` | [trigger](#triggers) | `{"type": "manual"}` | What starts the workflow. |
+| `project` | project id | none | A project of the team's `team.json`. It fills in what the options leave out. |
+| `trigger` | [trigger](#triggers) | `{"type": "manual"}` | Who starts the workflow. |
 | `options` | object | `{}` | The activity's options; see [Activities](#activities). |
 | `visibility` | `team` or `tenant` | `team` | What **Shared with** is preset to when someone starts the workflow: the team, or everyone in the tenant. People can change it in the start dialog; interactive workspaces start with **Only me**. |
 
@@ -101,37 +101,15 @@ The harness is turned into an OpenCode configuration that is mounted read-only i
 
 The default. People start the workflow from the UI.
 
-### schedule
-
-| Field | Type | Default | Meaning |
-|---|---|---|---|
-| `type` | `schedule` | required | |
-| `every_minutes` | integer, 5 to 10080 | required | The interval. |
-| `inputs` | object | `{}` | The inputs every run gets. |
+### api
 
 ```json
-"trigger": { "type": "schedule", "every_minutes": 60, "inputs": { "brief": "Summarise open incidents." } }
+"trigger": { "type": "api" }
 ```
 
-### pull_request
+An outside system starts the workflow: your scheduler through the [automation API](api.md), or a [webhook](webhooks.md). The run starts as the platform with team or tenant credential values, so a workflow with this trigger that needs a credential with `"provided_by": ["user"]` is invalid. People can also start it from the UI.
 
-Polls for new pull requests (Gerrit: open changes) and starts one run per pull request. Only the `review` activity can have this trigger.
-
-| Field | Type | Default | Meaning |
-|---|---|---|---|
-| `type` | `pull_request` | required | |
-| `provider` | `bitbucket`, `github` or `gerrit` | from the project | The hosting provider. |
-| `repository` | string | from the project | `<workspace>/<repository>`, or the Gerrit project name. |
-| `url` | `http(s)://` URL | from the project | Base URL of the provider. Required for `gerrit`; not allowed for `bitbucket` and `github`. |
-| `web_url` | `http(s)://` URL | `url` | Where browsers reach the provider. |
-| `credentials` | credential id | from the project | The credential used to read pull requests and post reviews. |
-| `target_branches` | list of strings | `[]` (all) | Only pull requests into these branches. |
-| `poll_minutes` | integer, 1 to 1440 | `15` | How often to look. |
-| `backfill` | boolean | `false` | Also review pull requests that are already open when the trigger first runs. |
-
-`provider`, `repository` and `credentials` must be set here or come from the workflow's project. Each pull request is reviewed once; a new patch set of a reviewed Gerrit change is not reviewed again. The workflow can also be started by hand for any pull request number.
-
-Scheduled and triggered workflows run as the platform with team or tenant credential values. One that needs a credential with `"provided_by": ["user"]` is invalid.
+There are no other types. The platform never starts a workflow on an interval or for new pull requests by itself; a scheduler outside it does. [Automate the work](../story/automate.md#bring-your-own-scheduler) shows one.
 
 ## Activities
 
@@ -174,13 +152,13 @@ Several activities take a `repository` option, a Git source:
 
 | Option | Type | Default | Meaning |
 |---|---|---|---|
-| `scm` | SCM source: `provider`, `repository`, `credentials` (all required), `url` (required for `gerrit`, not allowed otherwise), `web_url` | none | Where pull requests live. A `pull_request` trigger or a project sets it. |
+| `scm` | SCM source: `provider`, `repository`, `credentials` (all required), `url` (required for `gerrit`, not allowed otherwise), `web_url` | none | Where pull requests live. A project sets it. |
 | `repository` | Git source | none | Review a branch of this repository instead of a pull request. Nothing is posted. |
 | `guidelines_file` | string | none | A file with the review baseline. |
 | `post_mode` | `off`, `dry-run` or `auto` | `dry-run` | Only `auto` posts the review to the pull request. Branch reviews never post. |
 | `max_comments` | integer, 1 to 100 | `30` | The most comments posted per pull request. |
 
-Set exactly one of `scm` (or a `pull_request` trigger) and `repository`.
+Set exactly one of `scm` (or a project) and `repository`.
 
 | Input (pull request review) | Type | Meaning |
 |---|---|---|
@@ -235,12 +213,11 @@ A workflow with `"project": "<id>"` takes what it leaves out from that project o
 
 | Activity | Filled in from the project |
 |---|---|
-| Any, with a `pull_request` trigger | The trigger's `provider`, `repository`, `url`, `web_url`, `credentials` |
 | `review` | `options.scm`, unless the workflow reviews a branch with `options.repository` |
 | `implement` | `options.repository` (clone URL, branch, credential), `options.pull_request` and, when the project has `ci.job`, `options.ci` (`mcp_server`, `job`). The workflow adds `on_failure` and `timeout_minutes`. |
 | `session`, `analysis` | `options.repository` |
 
-Anything the workflow sets itself wins. The resolved trigger and options are what the platform validates and what the team's page shows. Runs of such a workflow, their sessions and forks that stay in the team carry the project, so lists can be filtered by it.
+Anything the workflow sets itself wins. The resolved options are what the platform validates and what the team's page shows. Runs of such a workflow, their sessions and forks that stay in the team carry the project, so lists can be filtered by it.
 
 ```json
 {
@@ -249,14 +226,14 @@ Anything the workflow sets itself wins. The resolved trigger and options are wha
   "agent": "reviewer",
   "harness": "read-only",
   "project": "demo-service",
-  "trigger": { "type": "pull_request", "poll_minutes": 1 },
+  "trigger": { "type": "api" },
   "options": { "post_mode": "auto" }
 }
 ```
 
 ## SCM providers
 
-Bitbucket Cloud, GitHub and Gerrit are interchangeable wherever a source appears: `options.scm`, a `pull_request` trigger, `options.pull_request` and projects.
+Bitbucket Cloud, GitHub and Gerrit are interchangeable wherever a source appears: `options.scm`, `options.pull_request` and projects.
 
 | | Bitbucket, GitHub | Gerrit |
 |---|---|---|
@@ -304,8 +281,7 @@ Bitbucket Cloud, GitHub and Gerrit are interchangeable wherever a source appears
 | `options.ci: MCP server … must allow the tools […]` | Add the tools to the server's `tools` in `tenant.json`. |
 | `options.ci.on_failure: workflow … does not exist or is invalid` | Fix or create that workflow. |
 | `options.ci.on_failure: … must be a manual analysis or workspace workflow` | Point it at a manual `analysis` or `session` workflow. |
-| `runs automatically, but credential … only has personal values; let the tenant or team provide it too (provided_by)` | An automated workflow can't use a personal-only credential. |
-| `pull_request triggers can only start the review activity` | Change the trigger or the activity. |
-| `trigger: set provider, repository, credentials (or name a project)` | The trigger has no source. |
-| `set exactly one of options.scm (or a pull_request trigger) to review pull requests, or options.repository to review a branch` | A review with both or neither. |
+| `is started by an outside system, but credential … only has personal values; let the tenant or team provide it too (provided_by)` | A workflow with the `api` trigger can't use a personal-only credential. |
+| `should be manual or api; pull_request and schedule triggers are gone: start the workflow from your scheduler through the automation API` | The file uses a trigger type that no longer exists. Set `api` and start the workflow from your scheduler. |
+| `set exactly one of options.scm (or a project) to review pull requests, or options.repository to review a branch` | A review with both or neither. |
 | `options.post_mode: branch reviews never post; use off or dry-run` | Remove `auto` from a branch review. |

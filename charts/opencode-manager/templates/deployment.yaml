@@ -72,6 +72,13 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.postgres.serviceName }}
                   key: password
+            - name: EDD_POSTGRES_HOST
+              value: {{ .Values.postgres.serviceName | quote }}
+            - name: EDD_POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.postgres.serviceName }}
+                  key: password
             - name: MANAGER_SESSION_IMAGE
               value: {{ .Values.sessionImage | quote }}
             - name: MANAGER_REAP_INTERVAL_SECONDS

@@ -48,7 +48,7 @@ Resolution is most specific first. For a call made in a session:
 
 A secret that is used but not declared under `credentials` (for example an LLM connection's secret) has a tenant value only.
 
-**Team sessions and automated runs have no person.** Sessions started by a schedule, a trigger, a webhook or **Team session** belong to the platform, so step 1 never applies to them: they use the team's value, else the tenant's. A workflow that starts automatically and needs a credential whose `provided_by` is only `user` is invalid at sync.
+**Team sessions and automated runs have no person.** Sessions started through the automation API, by a webhook or with **Team session** belong to the platform, so step 1 never applies to them: they use the team's value, else the tenant's. A workflow with the `api` trigger that needs a credential whose `provided_by` is only `user` is invalid at sync.
 
 **A fork uses the forking person's values.** The same order applies in the team the fork landed in, the one the person chose when forking: their own value first, then that team's, then the tenant's. A value of the source's team is never used when the fork landed in another team.
 
@@ -94,7 +94,7 @@ The rules:
 
 - **Only the person's own value satisfies the requirement.** A team or tenant value is still used for calls, but doesn't count.
 - **It applies to teams named in the person's claims.** A tenant admin who administers a team without being its member is not held to that team's requirements. A fork is held to the requirements of the team it lands in, which is always one of the person's own.
-- **It never applies to the platform.** Scheduled, triggered and webhook-started runs need no person's value.
+- **It never applies to the platform.** Runs started through the automation API or by a webhook need no person's value.
 - **Running sessions are left alone.** A new requirement doesn't stop work in progress.
 
 What a person who lacks a required credential experiences:

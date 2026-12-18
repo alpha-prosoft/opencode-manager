@@ -75,8 +75,8 @@
 
 (deftest workflow-trigger
   (is
-   (= "Runs every 15 min"
-      (format/workflow-trigger {:trigger {:type "schedule" :every-minutes 15}})))
+   (= "Started by an outside system (API or webhook)"
+      (format/workflow-trigger {:trigger {:type "api"}})))
   (is
    (= "Started by hand"
       (format/workflow-trigger {}))))

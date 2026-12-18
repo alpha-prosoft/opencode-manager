@@ -88,7 +88,7 @@ Two environment variables outside the `MANAGER_` prefix also provide operator se
 | `MANAGER_DATA_DIR` | `/data` | The manager's own data: generated keys and, by default, repository checkouts. | `managerStorage` (volume) |
 | `MANAGER_SHARED_MOUNT_PATH` | `/shared` | Where the volume with session workspaces is mounted in the manager. | — |
 
-With `MANAGER_STORE=postgres` the database connection comes from two variables without the prefix: `DatabaseEndpoint` (the host) and `DatabasePassword`. The manager connects as user `postgres` to database `postgres`.
+With `MANAGER_STORE=postgres` the database connection comes from edd-core's own variables, without the prefix: `EDD_POSTGRES_HOST` and `EDD_POSTGRES_PASSWORD` (older edd-core versions: `DatabaseEndpoint` and `DatabasePassword`; the compose file and the chart set both pairs). The manager connects as user `postgres` to database `postgres`.
 
 ## Listeners and addresses
 

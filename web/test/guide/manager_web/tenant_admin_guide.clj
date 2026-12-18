@@ -217,12 +217,24 @@
            {:ctx admin-els/mcp-list
             :pad [90 24 24 24]
             :marks [{:target (admin-els/mcp-server "bitbucket") :label "A tool server and its credential" :side :bottom :color :blue :distance 16}]})
+  (admin-tab! :configuration)
+  (h/wait-visible admin-els/configuration-table)
+  (figure! "tn11-configuration"
+           (str "**Configuration**: where the tenant's configuration and each team's comes from, the version in "
+                "use, when it was last checked and whether its sync is in step, failed or stuck. A source that "
+                "fails says why and keeps its last good version in use. **Changes** lists every sync that found "
+                "something new.")
+           {:ctx admin-els/configuration-table
+            :pad [90 24 24 24]
+            :marks [{:target admin-els/configuration-state :label "How the tenant's sync stands" :side :bottom :color :blue :distance 16}]})
   (admin-tab! :jobs)
-  (h/wait-visible admin-els/schedules-table)
-  (figure! "tn11-background-jobs"
-           (str "**Background jobs**: the recurring jobs behind workflows that start by themselves, on a "
-                "schedule or when a new pull request appears, with their last and next run.")
-           {:ctx admin-els/schedules-table
+  (h/wait-visible admin-els/jobs-table)
+  (figure! "tn12-background-jobs"
+           (str "**Background jobs**: the platform's own housekeeping (syncing configuration, starting and "
+                "stopping sessions, advancing runs), each with its state, its last run and how long it took. "
+                "The platform never decides when a workflow starts: a scheduler outside it does, through the "
+                "automation API.")
+           {:ctx admin-els/jobs-table
             :pad [90 24 24 24]})
   (p! (str "Sandboxes keep running until somebody stops them or their idle timeout passes. **Stop idle sessions "
            "in …** on the **Overview** stops, at once, every session of the tenant that has been idle longer "

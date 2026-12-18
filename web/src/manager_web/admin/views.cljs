@@ -374,47 +374,172 @@
     mcp-server-list]])
 
 (def job-names
-  {"platform-sync" "Sync repositories"
-   "tenant-sync" "Sync repositories"
-   "reap-sessions" "Stop idle sessions"})
+  {"tenant-sync" "Sync configuration"
+   "tenant-sync-requested" "Sync configuration on request"
+   "config-reload" "Read the server's configuration files again"
+   "sessions-lifecycle" "Start and stop sessions"
+   "sessions-reaper" "Stop idle sessions"
+   "sessions-reap-requests" "Stop idle sessions on request"
+   "sessions-prepare-backend" "Prepare the session backend"
+   "run-executor" "Advance runs"
+   "audit-collector" "Collect audit events"})
 
 (defn job-name
-  "A background job as people read it. A workflow's job says what it is by
-   its :kind: a schedule starts runs, a pull request poll looks for new
-   ones. Without a kind it is named neutrally."
-  [{:keys [id kind workflow team]}]
-  (let [id
-        (str id)
+  "A job of the manager as people read it; one without a name by its id."
+  [{:keys [id]}]
+  (get job-names (name (format/kw id)) (name (format/kw id))))
 
-        subject
-        (cond
-          (and workflow team) (str workflow " · " team)
-          (string/starts-with? id "trigger-") (subs id 8)
-          :else id)]
-    (cond
-      (contains? job-names id) (get job-names id)
-      (= :schedule (format/kw kind)) (str "Run on a schedule (" subject ")")
-      (= :pull-request (format/kw kind)) (str "Check for new pull requests (" subject ")")
-      (string/starts-with? id "trigger-") (str "Workflow trigger (" subject ")")
-      :else id)))
+(def job-states
+  {:ok ["success" "OK"]
+   :failed ["error" "Failed"]
+   :stuck ["error" "Stuck"]
+   :running ["info" "Running"]
+   :waiting ["default" "Not run yet"]})
 
-(defn- schedules-table
+(defn job-last-run
+  "When a job last ran and how long it took, or that a run is under way."
+  [{:keys [running-since last-finished last-duration-ms]}]
+  (cond
+    running-since (str "started " (format/relative-time running-since))
+    last-finished (str (format/relative-time last-finished) " · " (format/duration-ms last-duration-ms))
+    :else "—"))
+
+(defn- jobs-table
   [jobs]
-  [layout/table {:el-id els/schedules-table}
-   (layout/head "Job" "Last run" "Next run")
-   (for [{:keys [id paused last-run next-run] :as job} jobs]
-     ^{:key (str id)}
-     [layout/table-row {}
-      [layout/cell (job-name job) " " (when paused [:> Chip {:label "Paused"}])]
-      [layout/cell (format/relative-time last-run)]
-      [layout/cell (format/date-time next-run)]])])
+  (let [operator?
+        (roles/operator? @(rf/subscribe [::session/me]))]
+    [layout/table {:el-id els/jobs-table}
+     (layout/head "Job" "State" "Last run" "Next run" ["Failures" right] "")
+     (for [{:keys [id state next-run failures runs error-message reactive] :as job} jobs
+           :let [[color label] (get job-states (format/kw state) ["default" (str state)])
+                 busy? @(rf/subscribe [::data/busy? [::events/run-job id]])]]
+       ^{:key (str id)}
+       [layout/table-row {:data-testid (el/id (els/job id))}
+        [layout/cell
+         (job-name job)
+         (when reactive
+           [RawTypography {:variant "caption" :color "text.secondary" :sx (:block theme/sx)}
+            "Also runs right after every change"])
+         (when error-message
+           [RawTypography {:variant "caption" :color "error.main" :sx (:block theme/sx)} error-message])]
+        [layout/cell [:> Chip {:color color :label label :data-testid (el/id (els/job-state id))
+                              :data-state (name (format/kw state))}]]
+        [layout/cell (job-last-run job)]
+        [layout/cell (if next-run (format/date-time next-run) "—")]
+        [layout/cell right (str (or failures 0) " of " (or runs 0))]
+        [layout/cell right
+         (when operator?
+           [:> Button {:size "small" :loading busy? :disabled busy?
+                       :data-testid (el/id (els/run-job id))
+                       :on-click #(rf/dispatch [::events/run-job id])}
+            "Run now"])]])]))
 
-(defn- schedules
+(defn- jobs
   []
-  [layout/section {:title "Background jobs" :description "Recurring jobs the platform runs."}
-   [data/loaded {:key :schedules :query {:query-id :list-schedules} :interval 15000
+  [layout/section {:title "Background jobs"
+                   :description "The manager's own housekeeping: syncing configuration, starting and stopping sessions, advancing runs. It never decides when a workflow starts; that is your scheduler's part, through the automation API. A job that failed runs again at its next interval."}
+   [layout/error-alert @(rf/subscribe [::data/error ::events/run-job]) els/jobs-error]
+   [data/loaded {:key :jobs :query {:query-id :list-jobs} :interval 5000
                  :error-el-id (els/panel-error :jobs)}
-    schedules-table]])
+    jobs-table]])
+
+(def configuration-states
+  {:ok ["success" "In sync"]
+   :failed ["error" "Sync failed"]
+   :syncing ["info" "Syncing"]
+   :stuck ["error" "Sync stuck"]
+   :never ["default" "Not synced yet"]})
+
+(defn source-label
+  "Where a configuration comes from, in words."
+  [{:keys [type url branch path]}]
+  (case (format/kw type)
+    :git (str "Git " url (when branch (str " @ " branch)) (when (and path (not= "." path)) (str " · " path)))
+    :url (str "Archive " url)
+    :path (str "Directory on the server" (when (and path (not= "." path)) (str " · " path)))
+    :parent (str "Folder " path " of the tenant's source")
+    :inline "Written in the file that names it"
+    (str (some-> type format/kw name))))
+
+(defn- state-chip
+  [state el-id]
+  (let [[color label]
+        (get configuration-states (format/kw state) ["default" (str state)])]
+    [:> Chip {:color color :label label :data-testid (el/id el-id) :data-state (name (format/kw state))}]))
+
+(defn- failure
+  [message commit]
+  (when message
+    [:> Typography {:variant "caption" :color "error.main" :sx (:block theme/sx)}
+     message
+     (when commit
+       (str " The last good version, " (format/short-commit commit) ", stays in use."))]))
+
+(defn- invalid-definitions
+  [invalid]
+  (when (seq invalid)
+    [:<>
+     (for [{:keys [kind id errors]} invalid]
+       ^{:key (str kind "/" id)}
+       [:> Typography {:variant "caption" :color "warning.main" :sx (:block theme/sx)}
+        (str (name (format/kw kind)) "/" id ": " (string/join "; " errors))])]))
+
+(defn- configuration-view
+  [{:keys [tenant source state commit checked-at error-message syncing-since teams history]}]
+  [:<>
+   [layout/table {:el-id els/configuration-table}
+    (layout/head "Configuration" "Comes from" "State" "Version" "Last checked")
+    [layout/table-row {:data-testid (el/id els/configuration-tenant)}
+     [layout/cell
+      (str "Tenant " tenant)
+      (when syncing-since
+        [RawTypography {:variant "caption" :color "text.secondary" :sx (:block theme/sx)}
+         (str "Sync started " (format/relative-time syncing-since))])
+      [failure error-message commit]]
+     [layout/cell (source-label source)]
+     [layout/cell [state-chip state els/configuration-state]]
+     [layout/cell [layout/mono (format/short-commit commit)]]
+     [layout/cell (format/relative-time checked-at)]]
+    (for [{:keys [id name source state commit checked-at error-message definitions invalid]} teams]
+      ^{:key id}
+      [layout/table-row {:data-testid (el/id (els/configuration-team id))}
+       [layout/cell
+        (str "Team " name)
+        [RawTypography {:variant "caption" :color "text.secondary" :sx (:block theme/sx)}
+         (str definitions " definitions" (when (seq invalid) (str ", " (count invalid) " invalid")))]
+        [failure error-message commit]
+        [invalid-definitions invalid]]
+       [layout/cell (source-label source)]
+       [layout/cell [state-chip state (els/configuration-team-state id)]]
+       [layout/cell [layout/mono (format/short-commit commit)]]
+       [layout/cell (format/relative-time checked-at)]])]
+   [layout/section {:title "Changes"
+                    :description "Every sync that found something new: a new version, a failure, or a failure fixed. Syncs that found the same are not listed."}
+    (if (empty? history)
+      [layout/empty-state {:title "Nothing yet" :el-id els/configuration-history-empty} "The first sync has not finished."]
+      [layout/table {:el-id els/configuration-history}
+       (layout/head "When" "Tenant version" "What changed")
+       (for [[index {:keys [at commit error-message teams]}] (map-indexed vector history)]
+         ^{:key index}
+         [layout/table-row {}
+          [layout/cell (format/date-time at)]
+          [layout/cell (if error-message
+                         [RawTypography {:variant "body2" :color "error.main"} error-message]
+                         [layout/mono (format/short-commit commit)])]
+          [layout/cell
+           (for [{:keys [team-id commit error-message invalid]} teams]
+             ^{:key team-id}
+             [:> Typography {:variant "body2" :color (if error-message "error.main" "text.primary") :sx (:block theme/sx)}
+              (str team-id ": " (or error-message (format/short-commit commit))
+                   (when (and invalid (pos? invalid)) (str " (" invalid " invalid)")))])]])])]])
+
+(defn- configuration
+  []
+  [layout/section {:title "Configuration"
+                   :description "Where this tenant's configuration comes from and how its sync stands: the tenant's source and each team's, the version in use and when it was last checked. A source that fails keeps its last good version in use until it is fixed."}
+   [data/loaded {:key :configuration :query {:query-id :get-configuration} :interval 5000
+                 :error-el-id (els/panel-error :configuration)}
+    configuration-view]])
 
 (def tabs
   [[:overview "Overview" overview]
@@ -424,7 +549,8 @@
    [:connections "LLM connections" connections]
    [:credentials "Credentials" credentials]
    [:mcp "MCP servers" mcp-servers]
-   [:jobs "Background jobs" schedules]])
+   [:configuration "Configuration" configuration]
+   [:jobs "Background jobs" jobs]])
 
 (defn main-panel
   []

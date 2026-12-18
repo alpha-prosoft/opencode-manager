@@ -81,7 +81,7 @@ The secret of an LLM connection is a tenant value only. If you also declare it u
 
 | Field | Type | Default | Meaning |
 |---|---|---|---|
-| `id` | secret name | required | Referred to by MCP servers, repositories, triggers and projects. |
+| `id` | secret name | required | Referred to by MCP servers, repositories, workflows and projects. |
 | `name` | string, 1 to 80 characters | required | Shown to people. |
 | `description` | string | `""` | Shown to people. |
 | `kind` | `token`, `basic` or `ssh_key` | `token` | `token`: one secret. `basic`: a username and a password. `ssh_key`: a private key. |

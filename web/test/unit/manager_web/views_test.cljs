@@ -33,18 +33,22 @@
 
 (deftest admin-names-jobs-and-todays-runs
   (is
-   (= ["Sync repositories"
-       "Stop idle sessions"
-       "Run on a schedule (scheduled-workspace · ops)"
-       "Check for new pull requests (review · demo)"
-       "Workflow trigger (acme-demo-review)"
-       "other"]
-      (mapv admin/job-name [{:id "tenant-sync"}
-                            {:id "reap-sessions"}
-                            {:id "trigger-acme-ops-scheduled-workspace" :kind "schedule" :team "ops" :workflow "scheduled-workspace"}
-                            {:id "trigger-acme-demo-review" :kind "pull_request" :team "demo" :workflow "review"}
-                            {:id "trigger-acme-demo-review"}
-                            {:id "other"}])))
+   (= ["Sync configuration" "Stop idle sessions" "Advance runs" "other"]
+      (mapv admin/job-name [{:id "tenant-sync"} {:id :sessions-reaper} {:id "run-executor"} {:id "other"}])))
+  (is
+   (= ["—" "started just now"]
+      [(admin/job-last-run {}) (admin/job-last-run {:running-since (.toISOString (js/Date.))})]))
+  (is
+   (= ["Git https://git.example.com/acme.git @ main"
+       "Git https://git.example.com/team.git @ main · .platform"
+       "Folder teams/devops/.platform of the tenant's source"
+       "Written in the file that names it"
+       "Directory on the server"]
+      (mapv admin/source-label [{:type "git" :url "https://git.example.com/acme.git" :branch "main" :path "."}
+                                {:type :git :url "https://git.example.com/team.git" :branch "main" :path ".platform"}
+                                {:type "parent" :path "teams/devops/.platform"}
+                                {:type "inline"}
+                                {:type "path" :path "."}])))
   (is
    (= "2 completed, 1 failed"
       (admin/runs-today-hint (array-map :completed 2 :failed 1))))

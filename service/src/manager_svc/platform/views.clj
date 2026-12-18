@@ -307,6 +307,17 @@
      :tokens-today (reduce + 0 (map #(+ (or (:prompt-tokens %) 0) (or (:completion-tokens %) 0)) rows))
      :cost-today (when (seq costs) (/ (Math/round (* (reduce + costs) 10000.0)) 10000.0))}))
 
+(defn- iso
+  [epoch-ms]
+  (some-> epoch-ms java.time.Instant/ofEpochMilli str))
+
+(defn- job-row
+  "A job with its times as ISO-8601 timestamps, like every time the UI reads."
+  [job]
+  (reduce (fn [row k] (if (contains? row k) (update row k iso) row))
+          job
+          [:running-since :last-started :last-finished :last-failed :next-run]))
+
 (def sync-stuck-after-ms
   "A sync under way longer than this is shown as stuck."
   (* 10 60 1000))
@@ -391,7 +402,7 @@
           {:commit (:commit status)
            :checked-at (:synced-at status)
            :error-message (:error status)
-           :syncing-since syncing-since})))
+           :syncing-since (iso syncing-since)})))
 
 (defn list-jobs
   "The manager's own jobs and what each did last: tenant admins and
@@ -401,7 +412,7 @@
         (roles/caller ctx)]
     (when-not (roles/operator? caller)
       (roles/require-tenant-admin! ctx))
-    (mapv #(if (roles/operator? caller) % (dissoc % :error-message)) (workers/jobs))))
+    (mapv #(job-row (if (roles/operator? caller) % (dissoc % :error-message))) (workers/jobs))))
 
 (defn run-job
   "Runs one of the manager's jobs now (operators); it never overlaps a run

@@ -799,7 +799,7 @@
   (bullets! "**All**: yours, your teams' and those shared with the whole tenant."
             "**Mine**: sessions you own."
             "**Running**: sessions that hold a place in a team's limit right now."
-            "A session owned by **Team …** was started by a schedule, a trigger or a team admin; it works with team credentials.")
+            "A session owned by **Team …** was started by a team admin or by an outside system (a scheduler, a webhook); it works with team credentials.")
   (tip! "Stop sessions you no longer need: every team has a limit of sessions running at the same time."))
 
 (defn- library

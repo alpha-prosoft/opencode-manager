@@ -111,7 +111,7 @@ Points to decide for each credential:
 - **`required`** needs `user` in `provided_by`; the sync refuses the file otherwise. Read [what it does to members](first-day.md#connect-your-accounts) before you turn it on.
 
 !!! note
-    A workflow that starts by itself (a schedule, a pull request trigger, a webhook) has no person, so it can only use team or tenant values. A credential with `"provided_by": ["user"]` can't be used by such a workflow; the sync marks the workflow invalid and says so.
+    A workflow that an outside system starts (your scheduler through the automation API, a webhook) has no person, so it can only use team or tenant values. A credential with `"provided_by": ["user"]` can't be used by such a workflow; the sync marks the workflow invalid and says so.
 
 The rules for choosing a value are in the [Credentials reference](../reference/credentials.md).
 
@@ -200,7 +200,7 @@ The MCP servers of the examples are in the repository: `images/mcp-bitbucket`, a
     }
     ```
 
-- `secrets` grants the team secrets that are not declared under `credentials`. There are two ways a team gets to use a secret in its workflows (repository checkouts, pull request triggers, MCP servers):
+- `secrets` grants the team secrets that are not declared under `credentials`. There are two ways a team gets to use a secret in its workflows (repository checkouts, pull request reviews, MCP servers):
 
     | The secret is | The team may use it when |
     |---|---|

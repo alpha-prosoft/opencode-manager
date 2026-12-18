@@ -78,5 +78,32 @@
   [server-id]
   [:admin :mcp-server server-id])
 
-(def schedules-table [:admin :schedules])
+(def jobs-table [:admin :jobs])
+(def jobs-error [:admin :jobs-error])
+
+(defn job
+  [job-id]
+  [:admin :job job-id])
+
+(defn job-state
+  [job-id]
+  [:admin :job-state job-id])
+
+(defn run-job
+  [job-id]
+  [:admin :run-job job-id])
+
+(def configuration-table [:admin :configuration])
+(def configuration-tenant [:admin :configuration-tenant])
+(def configuration-state [:admin :configuration-state])
+(def configuration-history [:admin :configuration-history])
+(def configuration-history-empty [:admin :configuration-history-empty])
+
+(defn configuration-team
+  [team-id]
+  [:admin :configuration-team team-id])
+
+(defn configuration-team-state
+  [team-id]
+  [:admin :configuration-team-state team-id])
 (def scope [:admin :scope])

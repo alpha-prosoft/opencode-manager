@@ -62,7 +62,7 @@ What happens at `max_running_sessions`, with the message *Team demo already has 
 |---|---|---|
 | A person | Starting a workflow, starting a team session, forking a session, running a run again | Refused at once with `422`. |
 | A person | Restarting a stopped session | Refused with `422` when the team's other running sessions fill the limit. |
-| The platform (schedule, pull request trigger, webhook) | Starting a run | The run is accepted. It fails with the same message when the platform tries to create its session. |
+| The platform (automation API, webhook) | Starting a run | The run is accepted. It fails with the same message when the platform tries to create its session. |
 | The platform | Restarting a session | Not limited. |
 
 ## llm_connections

@@ -39,8 +39,20 @@
   [k]
   (string/replace (name k) "-" "_"))
 
+(defn- agent-config
+  [model {:keys [agent prompt]}]
+  (cond-> {:description (or (:description agent) "")
+           :prompt prompt
+           :model model
+           :mode "primary"}
+    (some? (:temperature agent)) (assoc :temperature (:temperature agent))
+    (some? (:steps agent)) (assoc :steps (:steps agent))))
+
 (defn opencode-config
-  [settings {:keys [session-id agent-id agent prompt harness interactive result-tool]}]
+  "The opencode.json of a sandbox. It holds one agent (:agent-id :agent
+   :prompt), or for a shared server every agent that works on it (:agents
+   {id {:agent :prompt}}, the first one the default)."
+  [settings {:keys [session-id agent-id agent prompt agents harness interactive result-tool]}]
   (let [models
         (get-in harness [:llm :models])
 
@@ -62,13 +74,8 @@
         (cond-> with-network
           (not interactive) (assoc "question" "deny"))
 
-        agent-config
-        (cond-> {:description (or (:description agent) "")
-                 :prompt prompt
-                 :model model
-                 :mode "primary"}
-          (some? (:temperature agent)) (assoc :temperature (:temperature agent))
-          (some? (:steps agent)) (assoc :steps (:steps agent)))
+        configured
+        (or (not-empty agents) (array-map agent-id {:agent agent :prompt prompt}))
 
         platform-mcp
         (when result-tool
@@ -89,13 +96,13 @@
     {"$schema" "https://opencode.ai/config.json"
      :model model
      :small_model model
-     :default_agent agent-id
+     :default_agent (or agent-id (first (keys configured)))
      :enabled_providers [provider-id]
      :share "disabled"
      :autoupdate false
      :plugin []
      :permission permissions
-     :agent {agent-id agent-config}
+     :agent (into (array-map) (for [[id configuration] configured] [id (agent-config model configuration)]))
      :provider {provider-id {:npm "@ai-sdk/openai-compatible"
                              :name "Platform LLM gateway"
                              :options {:baseURL (str service-url "/llm/v1")
@@ -161,3 +168,17 @@
                    :password (sessions/secret-key system session-id)
                    :skills (when (seq (:skills harness))
                              (platform/read-skills system tenant (or definitions-team-id team-id) (:skills harness)))})))
+
+(defn space-sandbox
+  "The sandbox of a team's space: its harness, every agent of the workflows
+   that run in it and the result tools, with no run of its own. opts:
+   {:session-id :tenant :team-id :team :harness :agents {id {:agent
+   :prompt}}}."
+  [system {:keys [session-id tenant team-id harness] :as opts}]
+  (sandbox (:settings system)
+           (merge (select-keys opts [:session-id :tenant :team-id :team :harness :agents])
+                  {:interactive true
+                   :result-tool true
+                   :password (sessions/secret-key system session-id)
+                   :skills (when (seq (:skills harness))
+                             (platform/read-skills system tenant team-id (:skills harness)))})))

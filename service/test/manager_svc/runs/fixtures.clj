@@ -26,6 +26,8 @@
    :tenant tenant
    :name "Alpha"
    :budget {}
+   :spaces [{:id "reviews" :name "Code review" :description "Every review of the team" :harness "default"
+             :visibility :team}]
    :notifications {}})
 
 (def personas
@@ -53,6 +55,15 @@
                  :options {:scm {:provider "github" :repository "acme/app" :credentials "gh-token"}
                            :post-mode "auto"
                            :max-comments 5}}
+   "review-shared" {:name "Review together"
+                    :project "app"
+                    :activity "review"
+                    :agent "reviewer"
+                    :harness "default"
+                    :space "reviews"
+                    :trigger {:type "api"}
+                    :options {:scm {:provider "github" :repository "acme/app" :credentials "gh-token"}
+                              :post-mode "dry-run"}}
    "implement" {:name "Implement"
                 :activity "implement"
                 :agent "coder"

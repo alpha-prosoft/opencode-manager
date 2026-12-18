@@ -182,6 +182,7 @@
    :wide-only {:display {:xs "none" :md "table-cell"}}
    :wide-only-nowrap {:display {:xs "none" :md "table-cell"} :whiteSpace "nowrap"}
    :grow {:flexGrow 1 :minWidth 0}
+   :block {:display "block"}
    :no-shrink {:flexShrink 0}
    :error-list {:m 0 :pl 2.5}
    :intro {:p 2.5 :position "relative"}

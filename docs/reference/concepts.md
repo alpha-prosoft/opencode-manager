@@ -15,7 +15,7 @@ These words are used with one meaning everywhere on this site.
 | **Agent** | A prompt: the role and instructions given to the model. |
 | **Harness** | The sandbox an agent works in: models, network access, tool permissions, tool servers, skills, container image and limits. |
 | **Activity** | A kind of work the platform knows how to run and check. There are four: `session` (an OpenCode workspace in the browser, for one person or shared by a team), `review`, `implement` and `analysis`. |
-| **Workflow** | Something people can start: an activity combined with an agent and a harness, optionally started by a schedule or by new pull requests. |
+| **Workflow** | Something people can start: an activity combined with an agent and a harness, or that an outside system starts through the automation API or a webhook. |
 | **Run** | One execution of a workflow in a team. It creates a session, collects the result and meters usage. |
 | **Session** | One sandboxed OpenCode instance in a team, owned by a person or by the team. People open it in the browser, share it, fork it and lock it. |
 | **Credential** | A named secret a tool needs (a Bitbucket token, a Jira account). It is declared once per tenant; values are set by the tenant, a team or each person. |
@@ -42,8 +42,8 @@ The exact permissions of each role are in [Roles and visibility](roles.md).
    tenant.json          ──────►    public listener: UI, API, login, webhooks
  Team repositories                 commands, queries and all state
    .platform/team.json             workers: sync repositories, start and
-   agents, harnesses,              drive runs, poll pull requests, run
-   workflows                       schedules, stop idle sessions
+   agents, harnesses,              drive runs, stop idle sessions
+   workflows
                                         │ starts
                                         ▼
                                  Sandbox network (no internet)
@@ -58,7 +58,7 @@ The exact permissions of each role are in [Roles and visibility](roles.md).
 | Part | What it does |
 |---|---|
 | Manager | One process. Its public listener serves the UI, the API, login and the webhook endpoint; it reads the tenants' repositories and stores all state. There is no separate internal server: requests, workers and gateways run commands and queries inside the same process. |
-| Workers | Background jobs inside the manager: they start sandboxes, drive runs, poll for pull requests, run schedules and stop idle sessions. |
+| Workers | Background jobs inside the manager: they sync repositories, start sandboxes, drive runs and stop idle sessions. They never decide when a workflow starts: people, webhooks and schedulers outside the platform do, the latter through the [automation API](api.md). |
 | Session | A container with OpenCode. It has no credentials and, unless its harness allows internet, reaches only the two gateways. |
 | LLM gateway | Part of the manager's sandbox listener, the only port a session reaches. Adds the LLM key, enforces the model allow-list and the team's token budget, records usage. |
 | MCP gateway | Part of the same listener. Adds the right credential to each tool call, enforces the tool allow-list, writes the call to the audit trail. |

@@ -8,6 +8,7 @@
             [manager-svc.runs.fixtures :as f]
             [manager-svc.runs.git :as git]
             [manager-svc.runs.handlers :as handlers]
+            [manager-svc.runs.tools :as tools]
             [manager-svc.sessions.api :as sessions]
             [manager-svc.http :as http]
             [manager-svc.opencode :as opencode])
@@ -565,3 +566,142 @@
        (executor/session-title {:name "Review"} {:inputs {:pull-request 7} :trigger {:scm {:provider "gerrit"}}})
        (executor/session-title {:name "Review"} {:inputs {:title "Fix login"}})
        (executor/session-title {:name "Review"} {:inputs {}})])))
+
+(def other-run-id #uuid "22222222-2222-2222-2222-222222222222")
+
+(defn- space-opencode
+  "The OpenCode client of a shared server: conversations are kept per
+   directory, as the server keeps them."
+  [calls conversations]
+  {#'opencode/conversations (fn [{:keys [directory]} _]
+                              (vec (get @conversations directory)))
+   #'opencode/create-session! (fn [{:keys [directory]} _ title]
+                                (let [conversation (str "conv-" (inc (count (mapcat val @conversations))))]
+                                  (swap! conversations update directory (fnil conj []) {:id conversation :title title})
+                                  (swap! calls conj [:create directory title])
+                                  conversation))
+   #'opencode/prompt-async! (fn [{:keys [directory]} _ conversation model text agent]
+                              (swap! calls conj [:prompt directory conversation model agent text]))
+   #'opencode/messages (fn [_ _ conversation]
+                         (if (some #(and (= :prompt (first %)) (= conversation (nth % 2))) @calls)
+                           [{:info {:role "user"}}]
+                           []))
+   #'opencode/session-statuses (fn [_ _] {})
+   #'opencode/last-reply (fn [_ _ _] "done")
+   #'opencode/abort! (fn [_ _ _] nil)})
+
+(deftest runs-of-a-space-share-one-session-each-in-its-own-folder
+  (mock/with-mock-dal
+    (f/with-fakes [store]
+      (let [calls
+            (atom [])
+
+            conversations
+            (atom {})
+
+            {:keys [ctx system]}
+            (f/env {:runs/scm (fake-scm calls)})
+
+            space-session
+            (executor/space-session-id "acme" "alpha" "reviews")
+
+            start!
+            (fn [id pull-request]
+              (f/command! ctx "alice" {:cmd-id :start-run :id id
+                                       :attrs {:team-id "alpha" :workflow-id "review-shared"
+                                               :inputs {:pull-request pull-request}}}))
+
+            directory
+            #(str "/session/workspace/runs/" %)]
+        (with-fakes* (space-opencode calls conversations)
+          (fn []
+            (start! run-id 4)
+            (start! other-run-id 5)
+            (executor/advance! system run-id)
+            (executor/advance! system other-run-id)
+            (let [session (get @store space-session)
+                  config (http/read-json (get-in session [:sandbox :files "opencode/opencode.json"]))
+                  [first-run second-run] (map #(run-state system %) [run-id other-run-id])]
+              (testing "both runs work in the space's one session, which the platform owns"
+                (is
+                 (= [space-session space-session]
+                    (map :session-id [first-run second-run])))
+                (is
+                 (= 1
+                    (count @store)))
+                (is
+                 (= ["Code review" :team "platform" {:space "reviews"} nil]
+                    ((juxt :name :visibility :sub :labels :run-id) session))))
+              (testing "its configuration holds the agents of the space's workflows and the result tools"
+                (is
+                 (= ["reviewer"]
+                    (map name (keys (:agent config)))))
+                (is
+                 (some? (get-in config [:mcp :platform]))))
+              (testing "each run has its own conversation in its own folder, answered by its workflow's agent"
+                (is
+                 (= [[(directory run-id) "Review together · PR #4"]
+                     [(directory other-run-id) "Review together · PR #5"]]
+                    (map (comp vec rest) (filter #(= :create (first %)) @calls))))
+                (is
+                 (= [[(directory run-id) "reviewer"] [(directory other-run-id) "reviewer"]]
+                    (map (juxt second #(nth % 4)) (filter #(= :prompt (first %)) @calls))))
+                (is
+                 (string/includes? (last (first (filter #(= :prompt (first %)) @calls)))
+                                   (str "pass \"run\": \"" run-id "\"")))
+                (is
+                 (.isDirectory (java.io.File. (str "target/test-data/workspaces/" space-session "/runs/" run-id)))))
+              (testing "a repeated pass finds the conversation again by its title"
+                (is
+                 (= "conv-1"
+                    (#'executor/conversation! system first-run
+                                              {:name "Review together"}
+                                              {:url "x" :directory (directory run-id)} "pw")))))
+            (testing "a finished run leaves the shared session running"
+              (platform! system :submit-run-result
+                         {:tool "submit_review" :payload {:verdict "APPROVE" :summary "Fine" :findings []}})
+              (executor/advance! system run-id)
+              (is
+               (= [:completed nil]
+                  [(:status (run-state system run-id)) (get-in @store [space-session :stopped])])))))))))
+
+(deftest a-result-on-a-shared-server-names-its-run
+  (mock/with-mock-dal
+    (f/with-fakes [store]
+      (let [calls
+            (atom [])
+
+            {:keys [ctx system]}
+            (f/env {:runs/scm (fake-scm calls)})
+
+            space-session
+            (executor/space-session-id "acme" "alpha" "reviews")
+
+            review
+            {:verdict "APPROVE" :summary "Fine" :findings []}
+
+            submit
+            (fn [arguments]
+              (try
+                (tools/submit! system (get @store space-session) "submit_review" arguments)
+                (catch clojure.lang.ExceptionInfo e
+                  (ex-message e))))]
+        (with-fakes* (space-opencode calls (atom {}))
+          (fn []
+            (f/command! ctx "alice" {:cmd-id :start-run :id run-id
+                                     :attrs {:team-id "alpha" :workflow-id "review-shared" :inputs {:pull-request 4}}})
+            (executor/advance! system run-id)
+            (is
+             (string/includes? (submit review) "Pass \"run\""))
+            (is
+             (= "This session does not belong to a platform run"
+                (submit (assoc review :run (str (random-uuid))))))
+            (is
+             (not (string/includes? (str (submit (assoc review :run (str run-id)))) "run")))
+            (is
+             (some? (:submission (run-state system run-id))))
+            (testing "the tools a shared server lists ask for the run"
+              (is
+               (= [true true]
+                  [(contains? (get-in (tools/naming-the-run (first tools/tools)) [:inputSchema :properties]) :run)
+                   (some? (some #{"run"} (get-in (tools/naming-the-run (first tools/tools)) [:inputSchema :required])))])))))))))

@@ -54,6 +54,15 @@
         (str text)]
     (subs text 0 (min n (count text)))))
 
+(defn duration-ms
+  "How long something took: \"240 ms\", \"3.2 s\", \"4 min\"."
+  [ms]
+  (cond
+    (nil? ms) "—"
+    (< ms 1000) (str ms " ms")
+    (< ms 60000) (str (/ (js/Math.round (/ ms 100)) 10) " s")
+    :else (str (js/Math.round (/ ms 60000)) " min")))
+
 (defn- millis
   [value]
   (.getTime (js/Date. value)))
@@ -156,8 +165,7 @@
   (let [trigger
         (or (:trigger spec) {:type :manual})]
     (case (kw (:type trigger))
-      :pull-request (str "Runs on new pull requests in " (:repository trigger))
-      :schedule (str "Runs every " (:every-minutes trigger) " min")
+      :api "Started by an outside system (API or webhook)"
       "Started by hand")))
 
 (defn run-active?

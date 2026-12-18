@@ -64,6 +64,15 @@
                                :markdown {:type "string"}}
                   :required ["title" "markdown"]}}])
 
+(defn naming-the-run
+  "A tool as a shared server lists it: the agent also says which run the
+   result is for, since the call itself can't tell."
+  [tool]
+  (-> tool
+      (assoc-in [:inputSchema :properties :run]
+                {:type "string" :description "The id of your run, as your instructions name it"})
+      (update-in [:inputSchema :required] (fnil conj []) "run")))
+
 (defn- tool-error
   [message]
   (ex-info message {:tool-error true}))
@@ -87,13 +96,25 @@
 (defn submit!
   "Validates and records a submission; returns the text answered to the agent."
   [system session tool arguments]
-  (let [run-id
-        (or (sessions/parse-id (:run-id session))
-            (throw (tool-error "This session does not belong to a platform run")))
+  (let [shared?
+        (some? (get-in session [:labels :space]))
+
+        run-id
+        (or (sessions/parse-id (if shared? (:run arguments) (:run-id session)))
+            (throw (tool-error (if shared?
+                                 "Pass \"run\": the id of your run, as your instructions name it"
+                                 "This session does not belong to a platform run"))))
 
         found
         (or (edd/run-state system run-id)
             (throw (tool-error "This session does not belong to a platform run")))
+
+        _
+        (when (and shared? (not= (str (:id session)) (str (:session-id found))))
+          (throw (tool-error "That run does not work in this session")))
+
+        arguments
+        (dissoc arguments :run)
 
         expected
         (:result-tool (platform/activity system (:activity found)))
@@ -142,7 +163,7 @@
                         :serverInfo {:name "opencode-platform" :version "1.0.0"}
                         :instructions instructions}
           "ping" {}
-          "tools/list" {:tools tools}
+          "tools/list" {:tools (if (get-in session [:labels :space]) (mapv naming-the-run tools) tools)}
           "tools/call" (call-tool system session params)
           ::unknown)]
     (when (some? id)

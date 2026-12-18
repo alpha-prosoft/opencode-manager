@@ -70,10 +70,9 @@
 
 (deftest pull-requests-are-named-by-the-workflows-provider
   (is
-   (= ["gerrit" "github" "bitbucket" nil]
+   (= ["gerrit" "github" nil]
       (mapv workflows/scm-provider [{:spec {:options {:scm {:provider "gerrit"}}}}
                                     {:spec {:options {:pull-request {:provider "github"}}}}
-                                    {:spec {:trigger {:type "pull_request" :provider "bitbucket"}}}
                                     {:spec {}}]))))
 
 (deftest a-refused-start-reads-the-credentials-again

@@ -140,7 +140,9 @@ On the evaluation stack: `git pull`, then `make dev`.
 
 Useful things to alert on: a rising `opencode_llm_errors_total` (the LLM provider or its secret), `opencode_tool_blocked_total` (agents hitting policy), and a tenant whose last sync failed (on **Tenants**).
 
-**Admin → Background jobs** shows tenant admins the recurring jobs of their tenant: **Sync repositories**, **Stop idle sessions**, and one line per workflow trigger, **Run on a schedule (…)** or **Check for new pull requests (…)**.
+**Admin → Configuration** shows tenant admins where the tenant's configuration and each team's comes from, its state (**In sync**, **Syncing**, **Sync failed**, **Sync stuck**, **Not synced yet**), the version in use and when it was last checked. A source that fails says why and keeps its last good version in use. A sync that runs longer than 10 minutes is shown as stuck. The history below lists the last 30 syncs that changed something, with the commit and any error per team.
+
+**Admin → Background jobs** shows tenant admins the manager's own jobs: **Sync configuration**, **Sync configuration on request**, **Read the server's configuration files again**, **Start and stop sessions**, **Stop idle sessions**, **Stop idle sessions on request**, **Prepare the session backend**, **Advance runs** and **Collect audit events**. Each line has the job's state (waiting, running, ok, failed or stuck), its runs and failures and its next run. Operators also see the message of a failure and can run a job now. None of these jobs starts a workflow: that is the part of [your scheduler](automate.md#bring-your-own-scheduler).
 
 When a run, a session or a sync is stuck, [Architecture](../reference/architecture.md#where-to-look-when-something-is-stuck) says which background job or effect carries each step out and where to look.
 

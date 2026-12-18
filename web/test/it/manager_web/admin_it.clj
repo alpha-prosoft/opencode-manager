@@ -13,7 +13,8 @@
    [:connections [els/connection-list]]
    [:credentials [els/credentials-table]]
    [:mcp [els/mcp-list els/mcp-empty]]
-   [:jobs [els/schedules-table]]
+   [:configuration [els/configuration-table]]
+   [:jobs [els/jobs-table]]
    [:overview [els/overview-stats]]])
 
 (def tenant-value-set

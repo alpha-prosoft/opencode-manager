@@ -1,6 +1,8 @@
 (ns manager-svc.opencode
   "The OpenCode server API of a session's sandbox. Every call authenticates
-   with the session's Basic password."
+   with the session's Basic password. base-url is the server's URL, or
+   {:url :directory} for the conversations of one directory of the server:
+   a shared server keeps every run's conversation in the run's own folder."
   (:require [clojure.string :as string]
             [manager-svc.http :as http])
   (:import [java.nio.charset StandardCharsets]
@@ -26,7 +28,14 @@
 
 (defn- url
   [base-url path]
-  (str (string/replace base-url #"/+$" "") path))
+  (let [{server :url directory :directory}
+        (if (map? base-url) base-url {:url base-url})
+
+        address
+        (str (string/replace server #"/+$" "") path)]
+    (if directory
+      (str address (if (string/includes? path "?") "&" "?") (http/query-string {:directory directory}))
+      address)))
 
 (defn request!
   "The response of an OpenCode call; throws unless it is 2xx."
@@ -73,18 +82,28 @@
   [base-url password title]
   (:id (json-of base-url password :post "/session" :json {:title title})))
 
+(defn conversations
+  "[{:id :title :directory ...}] of the server, or of the access's directory."
+  [base-url password]
+  (json-of base-url password :get "/session" :timeout 10))
+
 (defn messages
   [base-url password conversation]
   (json-of base-url password :get (str "/session/" conversation "/message")))
 
 (defn prompt-async!
-  [base-url password conversation model text]
-  (let [[provider-id model-id]
-        (string/split model #"/" 2)]
-    (request! base-url password :post (str "/session/" conversation "/prompt_async")
-              :json {:model {:providerID provider-id :modelID model-id}
-                     :parts [{:type "text" :text text}]})
-    nil))
+  "Prompts a conversation; agent names the agent of the server's
+   configuration that answers, when it isn't the default one."
+  ([base-url password conversation model text]
+   (prompt-async! base-url password conversation model text nil))
+  ([base-url password conversation model text agent]
+   (let [[provider-id model-id]
+         (string/split model #"/" 2)]
+     (request! base-url password :post (str "/session/" conversation "/prompt_async")
+               :json (cond-> {:model {:providerID provider-id :modelID model-id}
+                              :parts [{:type "text" :text text}]}
+                       agent (assoc :agent agent)))
+     nil)))
 
 (defn abort!
   [base-url password conversation]

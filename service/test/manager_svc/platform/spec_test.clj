@@ -61,7 +61,7 @@
         (spec/team-mcp-servers tenant "demo" value)))
     (testing "no team.json is an empty configuration"
       (is
-       (= {:value {:version 1 :budget {} :projects [] :required-credentials []} :errors []}
+       (= {:value {:version 1 :budget {} :projects [] :spaces [] :required-credentials []} :errors []}
           (spec/parse-team-config tenant "demo" nil))))
     (testing "unknown keys, bad limits and what the tenant doesn't offer are refused"
       (is

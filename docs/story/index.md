@@ -37,7 +37,7 @@ The times are rough estimates for the example setup. In a company, the waiting t
 | 5 | Check the first sync and set the tenant's credential values | Tenant admin | 30 minutes | [Onboard a tenant](tenant.md) |
 | 6 | Create a team repository: `team.json`, an agent, a harness, the first workflows | Team admin | 1 to 2 hours per team | [Set up a team](team.md) |
 | 7 | Members sign in, connect their accounts and run a workflow | Member | 15 minutes | [First day in a team](first-day.md) |
-| 8 | Add schedules, pull request reviews, change delivery and webhooks | Team admin | As needed | [Automate the work](automate.md) |
+| 8 | Connect your scheduler, add pull request reviews, change delivery and webhooks | Team admin | As needed | [Automate the work](automate.md) |
 | 9 | Set budgets, watch usage and the audit trail, plan backups, go through the security checklist | Tenant admin, platform operator | Half a day, then ongoing | [Govern and operate](operate.md) |
 
 !!! note

@@ -24,6 +24,19 @@
      :on-success [::report action true done]
      :on-failure [::report action false]}))
 
+(defn run-job-spec
+  "Asks the manager to run one of its jobs now, then reads the jobs again."
+  [job-id]
+  {:id [::run-job job-id]
+   :error ::run-job
+   :query {:query-id :run-job :job-id (name (format/kw job-id))}
+   :refetch [:jobs]})
+
+(rf/reg-event-fx
+ ::run-job
+ (fn [_ [_ job-id]]
+   {:fx [[:dispatch [::data/run (run-job-spec job-id)]]]}))
+
 (defn asked
   "db with action asked for. A sync remembers when the tenant last synced,
    to tell when the one it asks for is done."

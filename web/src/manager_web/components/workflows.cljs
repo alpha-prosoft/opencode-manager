@@ -48,12 +48,10 @@
   (or (:inputs-schema workflow) (:inputs-schema activity)))
 
 (defn scm-provider
-  "The provider of the pull requests a workflow works on: its options',
-   else its trigger's."
+  "The provider of the pull requests a workflow works on."
   [{:keys [spec]}]
   (or (get-in spec [:options :scm :provider])
-      (get-in spec [:options :pull-request :provider])
-      (get-in spec [:trigger :provider])))
+      (get-in spec [:options :pull-request :provider])))
 
 (defn interactive?
   "True for a workflow people work in themselves: its activity is

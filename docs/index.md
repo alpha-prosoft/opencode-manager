@@ -75,7 +75,7 @@ A team keeps its agents in its own Git repository, reviewed like any other code.
 
     ---
 
-    A person starts a workflow from a short form. Reviews also start by themselves on new pull requests or Gerrit changes, on a schedule, or from another system's webhook.
+    A person starts a workflow from a short form. Other systems start workflows too: your scheduler through the automation API, for example one review per new pull request or Gerrit change, or a third-party service through a webhook.
 
 -   **Check**
 
@@ -136,7 +136,7 @@ A team keeps its agents in its own Git repository, reviewed like any other code.
 | **Cost you can predict** | Daily token budgets and running-session limits per team, enforced at the gateway, with usage per team, person and model. See [Govern and operate](story/operate.md). |
 | **Evidence** | A hash-chained audit trail per session that can be verified and exported. |
 | **Your infrastructure** | Docker Compose on a laptop to evaluate, Kubernetes with the included Helm chart to run it. Bring your own LLM provider. See [Install the platform](story/install.md). |
-| **Integration** | Pull-request and Gerrit triggers, schedules, CI build following, and signed webhooks for other systems. See [Automate the work](story/automate.md). |
+| **Integration** | An automation API for your own scheduler, with a reference Temporal poller for pull requests and Gerrit changes, CI build following, and signed webhooks for other systems. See [Automate the work](story/automate.md). |
 
 <div class="pitch-section" markdown>
 

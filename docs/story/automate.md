@@ -1,73 +1,55 @@
 # 6. Automate the work
 
-This page is for team admins who want agent work to start without someone pressing a button. You add a schedule, review pull requests as they appear, deliver changes as pull requests and follow their builds, and let other systems start workflows through webhooks. At the end your team's routine work starts by itself, and you know with whose credentials it runs.
+This page is for team admins who want agent work to start without someone pressing a button. You connect a scheduler that starts workflows on an interval and for new pull requests, deliver changes as pull requests and follow their builds, and let other systems start workflows through webhooks. At the end your team's routine work starts without anyone in the UI, and you know with whose credentials it runs.
 
 ## Who an automated run is
 
 A run that nobody started runs **as the platform, in the team's scope**. That has three consequences:
 
-- **Credentials.** It uses the team's value of a credential, else the tenant's. It never uses a person's. A workflow that runs automatically and needs a credential only people provide (`"provided_by": ["user"]`) is marked invalid at sync.
+- **Credentials.** It uses the team's value of a credential, else the tenant's. It never uses a person's. A workflow with `"trigger": {"type": "api"}` that needs a credential only people provide (`"provided_by": ["user"]`) is marked invalid at sync.
 - **Ownership.** Its session is a **team session**: it belongs to the team, not to a person. Only the team's members and tenant admins may work in it, however widely it is shared. Others who can see it fork it and continue in their own copy, in a team of their own, with their own credentials.
 - **Requirements.** Required credentials are asked of people, not of the platform, so they never stop an automated run.
 - **Session limit.** The team's `max_running_sessions` still counts: an automated run that would exceed it fails when it tries to create its session, with the limit's message.
 
 A team admin can also start a team session by hand with **Team session** on the team's page; it follows the same rules and is shared with the team or the tenant, never with **Only me**.
 
-## Schedules
+## Bring your own scheduler
 
-A `schedule` trigger starts a workflow on an interval with fixed inputs. The Operations team's `.platform/workflows/scheduled-workspace.json`:
+The platform runs sessions. It never decides when a workflow starts: there is no schedule and no repository polling inside the manager. A scheduler of yours decides, and starts the work through the [automation API](../reference/api.md) or a [webhook](#webhooks-from-other-systems). It can be anything that sends an HTTP request: a Temporal worker, a CI job, cron.
 
-```json
-{
-  "name": "Scheduled workspace",
-  "description": "The platform opens a workspace every few minutes. It works with the team's credentials, so only team members can work in it, although everyone can see it.",
-  "activity": "session",
-  "agent": "operator",
-  "harness": "sandboxed",
-  "trigger": { "type": "schedule", "every_minutes": 5 },
-  "options": {
-    "repository": { "url": "file:///repos/demo-service", "branch": "main" }
-  },
-  "visibility": "tenant"
-}
-```
+Three things are needed: a workflow that says an outside system starts it, an API client the scheduler authenticates as, and the scheduler itself.
 
-`every_minutes` is between 5 and 10080 (one week). `inputs` holds the inputs every run gets, for example the brief of a weekly analysis:
+### A workflow an outside system starts
 
-```json
-"trigger": { "type": "schedule", "every_minutes": 10080, "inputs": { "brief": "Summarise last week's incidents." } }
-```
+`"trigger": {"type": "api"}` says that an outside system starts the workflow. It then runs as the platform, so the sync refuses it when it needs a credential only people provide. People can still start it by hand.
 
-Tenant admins see every schedule and trigger under **Admin → Background jobs**, labelled **Run on a schedule (…)** and **Check for new pull requests (…)**.
-
-## Review pull requests as they appear
-
-A `pull_request` trigger polls a repository and starts one review per new pull request. It can only start the `review` activity. The Demo team's `.platform/workflows/github-review.json`:
+A pull request review takes the input `pull_request` and gets its source from `options.scm` or, when the repository is a [project](team.md#projects) of your `team.json`, from the project. The Demo team's `.platform/workflows/gerrit-review.json`:
 
 ```json
 {
-  "name": "Review GitHub pull requests",
-  "description": "Reviews every new PR on a GitHub repository (dry-run: nothing is posted).",
+  "name": "Review Gerrit changes",
+  "description": "Reviews a change of the demo-service project in Gerrit and posts the review there: a summary, inline comments and a Code-Review vote. The poller (it/poller) starts it for every new change.",
   "activity": "review",
   "agent": "reviewer",
   "harness": "read-only",
-  "trigger": {
-    "type": "pull_request",
-    "provider": "github",
-    "repository": "your-org/your-repo",
-    "credentials": "GITHUB_TOKEN",
-    "poll_minutes": 15
-  },
-  "options": { "guidelines_file": "context/review-guidelines.md", "post_mode": "dry-run", "max_comments": 20 }
+  "project": "demo-service",
+  "trigger": { "type": "api" },
+  "options": { "guidelines_file": "context/review-guidelines.md", "post_mode": "auto", "max_comments": 10 }
 }
 ```
 
-How it behaves:
+The provider, repository, address and credential come from the project. Without a project the workflow names them itself, as the Demo team's `github-review.json` does:
 
-- Pull requests that are already open when the trigger first runs are skipped, unless `"backfill": true`.
-- Each pull request is reviewed once. A new patch set of an already reviewed Gerrit change is not reviewed again.
-- `target_branches` limits it to pull requests into those branches.
-- The workflow can also be run by hand for any pull request number.
+```json
+"options": {
+  "scm": { "provider": "github", "repository": "your-org/your-repo", "credentials": "GITHUB_TOKEN" },
+  "guidelines_file": "context/review-guidelines.md",
+  "post_mode": "dry-run",
+  "max_comments": 20
+}
+```
+
+A workflow of any activity can be started this way. The Operations team's `scheduled-workspace.json` is a `session` workflow with `"trigger": {"type": "api"}` that the scheduler opens on an interval.
 
 **What gets posted** is decided by `post_mode`, and by the platform, never by the agent. The agent submits a structured review; the platform turns it into at most `max_comments` comments (a summary plus inline comments, anchored only to lines that are in the diff, highest severity first).
 
@@ -75,25 +57,6 @@ How it behaves:
 |---|---|
 | `off`, `dry-run` (default) | Nothing is posted. The review and the comments the platform would post are on the run's page only. Start here. |
 | `auto` | The comments are posted on the pull request. |
-
-### With a project
-
-If the repository is a [project](team.md#projects) of your `team.json`, the workflow names it and leaves the source out. The Demo team's `.platform/workflows/gerrit-review.json`:
-
-```json
-{
-  "name": "Review Gerrit changes",
-  "description": "Reviews every new change of the demo-service project in Gerrit and posts the review there: a summary, inline comments and a Code-Review vote.",
-  "activity": "review",
-  "agent": "reviewer",
-  "harness": "read-only",
-  "project": "demo-service",
-  "trigger": { "type": "pull_request", "poll_minutes": 1 },
-  "options": { "guidelines_file": "context/review-guidelines.md", "post_mode": "auto", "max_comments": 10 }
-}
-```
-
-The trigger's provider, repository, address and credential come from the project. Anything the workflow sets itself wins.
 
 ### Bitbucket, GitHub and Gerrit
 
@@ -106,6 +69,100 @@ The three providers are interchangeable wherever pull requests appear.
 | Credential | A token | `kind: basic`: the Gerrit username and its HTTP password |
 
 The credential's `hosts` must include the provider's API host (`api.bitbucket.org`, `api.github.com`, or the host of a Gerrit's `url`).
+
+### An API client
+
+The scheduler authenticates as an API client of the tenant. A tenant admin declares it in `tenant.json`:
+
+```json
+"api_clients": [
+  { "id": "poller", "name": "Temporal poller", "secret": "POLLER_TOKEN", "teams": "*" }
+]
+```
+
+`secret` names the tenant secret that holds the client's bearer token. `teams` limits the teams the client may start work in. The fields are described in the [tenant.json reference](../reference/tenant-json.md#api_clients).
+
+The scheduler then starts a run and follows it:
+
+```text
+POST /api/v1/<tenant>/teams/<team>/workflows/<workflow>/runs
+Authorization: Bearer <token>
+Idempotency-Key: demo-service#42
+
+{ "inputs": { "pull_request": 42 } }
+```
+
+```text
+GET /api/v1/<tenant>/runs/<run-id>
+```
+
+Every answer is in the [Automation API reference](../reference/api.md).
+
+### The reference scheduler
+
+The repository ships a scheduler that does this for pull requests: `it/poller`, a small Temporal worker written in Python. Use it as it is or as a model for your own. Its configuration is one JSON file. This is `it/poller/examples/acme-ci.json`:
+
+```json
+{
+  "manager": {
+    "url": "http://manager-public:8000",
+    "tenant": "acme",
+    "token_env": "POLLER_TOKEN"
+  },
+  "repositories": [
+    {
+      "id": "demo-service",
+      "provider": "gerrit",
+      "url": "http://gerrit:8080",
+      "repository": "demo-service",
+      "team": "demo",
+      "workflow": "gerrit-review",
+      "credential_env": "GERRIT_PASSWORD",
+      "username_env": "GERRIT_USER",
+      "every_minutes": 1
+    }
+  ],
+  "schedules": [
+    {
+      "id": "ops-workspace",
+      "team": "ops",
+      "workflow": "scheduled-workspace",
+      "every_minutes": 5
+    }
+  ]
+}
+```
+
+Secrets are never in the file: `token_env`, `credential_env` and `username_env` name environment variables.
+
+| Field | Meaning |
+|---|---|
+| `manager` | The manager's `url`, the `tenant` and `token_env`, the variable holding the API client's token (default `POLLER_TOKEN`). |
+| `repositories[].provider` | `bitbucket`, `github` or `gerrit`. A Gerrit entry needs its `url`. |
+| `repositories[].repository` | The repository at the provider, or the Gerrit project name. |
+| `repositories[].team`, `workflow` | The review workflow to start. |
+| `repositories[].credential_env`, `username_env` | The variables holding the credential the poller lists pull requests with. |
+| `repositories[].every_minutes` | How often to look. Default `5`. |
+| `repositories[].review` | `once` (default) reviews each pull request once, `every-commit` again for every new commit. |
+| `repositories[].target_branches` | Only pull requests into these branches. Default: all. |
+| `repositories[].backfill` | `true` also reviews pull requests that were open before the repository was first scheduled. Default `false`. |
+| `schedules[]` | Starts `workflow` of `team` every `every_minutes` with the fixed `inputs`. |
+
+The poller keeps one Temporal schedule per repository. Each time it fires, it lists the open pull requests and starts one review per pull request with the input `pull_request`, then follows the run to its end. A `schedules` entry is a Temporal schedule that starts its workflow on the interval. An entry removed from the file removes its Temporal schedule.
+
+In the evaluation stack (`it/compose.yml`) the poller runs as acme's API client `poller` with `it/poller/examples/acme.json`, which opens the Operations team's **Scheduled workspace** every 5 minutes.
+
+### One key, one run
+
+With an `Idempotency-Key` the run's id is derived from the tenant, the client and the key. A key that already started a run is answered with that run, and nothing new starts. Retries, restarts and overlapping polls therefore never start a second session for the same work.
+
+The poller's key is `<repository>#<pull request>`, so each pull request is reviewed once. With `"review": "every-commit"` the key is `<repository>#<pull request>@<commit>`, so each new commit is reviewed once. A new patch set of a Gerrit change counts as a new commit.
+
+### Where to watch
+
+- **Temporal's UI** (<http://localhost:8233> in the evaluation stack) shows the poller's schedules and one workflow per review, with the run's final state as its result.
+- **Runs** in the platform lists the runs, labelled **Started through the API by poller**. The run's page links to its session and shows the review.
+- **Admin → Background jobs** lists only the manager's own jobs. Nothing there starts a workflow.
 
 ## Deliver changes and follow their builds
 
@@ -170,7 +227,7 @@ Nothing needs configuring by hand; every step is automatic and safe to repeat:
 
 The passwords are local defaults; the variables `GERRIT_ADMIN_PASSWORD`, `GERRIT_PLATFORM_PASSWORD`, `JENKINS_ADMIN_PASSWORD`, `JENKINS_PLATFORM_PASSWORD` and `JENKINS_PLATFORM_TOKEN` override them. Both services are routed by Traefik; the manager and the MCP servers reach them as `gerrit:8080` and `jenkins:8080`.
 
-Push a change to see **Review Gerrit changes** review it within a minute:
+With this overlay the poller runs with `it/poller/examples/acme-ci.json`, shown above: every minute it lists the open changes of `demo-service` in Gerrit as the account `platform` and starts **Review Gerrit changes** for each new one. Push a change to see it reviewed:
 
 ```bash
 git clone http://gerrit.localhost:8080/demo-service && cd demo-service
@@ -179,7 +236,7 @@ curl -so .git/hooks/commit-msg http://gerrit.localhost:8080/tools/hooks/commit-m
 git push http://admin:gerrit-admin-secret@gerrit.localhost:8080/a/demo-service HEAD:refs/for/main
 ```
 
-Without this overlay the Demo team's two Gerrit workflows have nothing to talk to: the review trigger records a connection error and **Implement a change in Gerrit** is invalid.
+Without this overlay the Demo team's two Gerrit workflows have nothing to talk to: the poller's configuration names no Gerrit repository, so no review starts, and **Implement a change in Gerrit** is invalid.
 
 The repository's automated check for these two flows, and the command that removes the overlay with its data:
 
@@ -253,7 +310,7 @@ Limits, every status code and the mapping syntax are in the [Webhooks reference]
 
 ## You now have
 
-- Workflows that start on a schedule and for every new pull request or Gerrit change.
+- A scheduler outside the platform that starts workflows on an interval and for every new pull request or Gerrit change.
 - Implementation runs that open pull requests and follow their builds.
 - Webhooks other systems can call, tested from the platform's side.
 - A clear answer to "as whom does this run?": the platform, with the team's credentials.

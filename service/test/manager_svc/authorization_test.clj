@@ -83,6 +83,7 @@
   {:check-credential platform
    :count-running-sessions platform
    :get-admin-overview people
+   :get-configuration people
    :get-admin-usage both
    :get-audit-summary platform
    :get-fork-grants platform
@@ -111,6 +112,7 @@
    :list-activities people
    :list-admin-credentials people
    :list-admin-users people
+   :list-jobs people
    :list-audit-events both
    :list-audit-keys platform
    :list-conversations people
@@ -129,6 +131,7 @@
    :list-teams people
    :list-tenants people
    :search people
+   :run-job people
    :test-llm-connection people
    :verify-audit both
    :list-webhooks people

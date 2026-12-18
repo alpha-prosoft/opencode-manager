@@ -187,6 +187,49 @@
         "id",
         "scm"
       ]
+    },
+    "Space": {
+      "additionalProperties": false,
+      "title": "Space",
+      "type": "object",
+      "required": [
+        "id",
+        "harness"
+      ],
+      "description": "A shared OpenCode server of the team: every run of a workflow that names the space works on it, each in its own conversation and folder",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "harness": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "title": "Harness",
+          "type": "string",
+          "description": "The team's harness the shared server is built from"
+        },
+        "visibility": {
+          "default": "team",
+          "enum": [
+            "team",
+            "tenant"
+          ],
+          "title": "Visibility",
+          "type": "string",
+          "description": "Who sees the space and every conversation in it"
+        }
+      }
     }
   },
   "properties": {
@@ -227,6 +270,14 @@
         "$ref": "#/$defs/Project"
       },
       "description": "Source repositories and CI jobs the team works on"
+    },
+    "spaces": {
+      "items": {
+        "$ref": "#/$defs/Space"
+      },
+      "title": "Spaces",
+      "type": "array",
+      "default": []
     },
     "required_credentials": {
       "title": "Required Credentials",
