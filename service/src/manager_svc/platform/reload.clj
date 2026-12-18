@@ -9,7 +9,12 @@
    which answers what happened to each: {:claims-parser :tenants
    :identity-provider {:discovery :keys}} with {:status reloaded|failed
    :error} (:identity-provider is nil in login mode), and :new-tenants. A failed reload keeps the last good version.
-   Tenants removed from the file are no longer synced; their data stays."
+   Tenants removed from the file are no longer synced; their data stays.
+
+   Operators also see the manager's own jobs here, and run one now:
+
+     GET  /api/admin/jobs            {:jobs [{:id :state :last-started ...}]}
+     POST /api/admin/jobs/<id>/run   202"
   (:require [clojure.tools.logging :as log]
             [manager-svc.claims :as claims]
             [manager-svc.errors :as errors]
@@ -17,7 +22,8 @@
             [manager-svc.idp :as idp]
             [manager-svc.platform.api :as api]
             [manager-svc.platform.tenants :as tenants]
-            [manager-svc.roles :as roles]))
+            [manager-svc.roles :as roles]
+            [manager-svc.workers :as workers]))
 
 (defn- configured-names
   [system]
@@ -63,8 +69,43 @@
    :headers {"Content-Type" "application/json"}
    :body (http/write-json (reload-config! system))})
 
+(defn- operator!
+  [identity]
+  (when-not (roles/operator? identity)
+    (errors/forbidden! roles/operators-only)))
+
+(defn jobs-handler
+  "The manager's own jobs and what each did last, for operators."
+  [_system {:keys [identity]}]
+  (operator! identity)
+  {:status 200
+   :headers {"Content-Type" "application/json"}
+   :body (http/write-json {:jobs (workers/jobs)})})
+
+(def ^:private run-job-pattern
+  #"^/api/admin/jobs/([a-z0-9-]+)/run$")
+
+(defn- job-to-run
+  [path]
+  (some-> (re-matches run-job-pattern (str path)) second keyword))
+
+(defn run-job-handler
+  "Runs one job now; it never overlaps a run already under way."
+  [_system {:keys [identity path]}]
+  (operator! identity)
+  (let [job-id
+        (job-to-run path)]
+    (when-not (workers/known? job-id)
+      (errors/not-found! "Job not found"))
+    (workers/kick! job-id)
+    {:status 202
+     :headers {"Content-Type" "application/json"}
+     :body (http/write-json {:id job-id})}))
+
 (def routes
-  [{:method :post :path "/api/admin/reload-config" :caller :person :handler handler}])
+  [{:method :post :path "/api/admin/reload-config" :caller :person :handler handler}
+   {:method :get :path "/api/admin/jobs" :caller :person :handler jobs-handler}
+   {:method :post :prefix "/api/admin/jobs/" :match #(job-to-run (:path %)) :caller :person :handler run-job-handler}])
 
 (defn worker
   [system]

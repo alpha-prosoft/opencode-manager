@@ -48,3 +48,50 @@
     (is
      (= 2
         @runs))))
+
+(deftest what-a-job-did-last-is-recorded
+  (let [clock
+        (atom 1000)
+
+        job
+        {:id (keyword (str "recorded-" (random-uuid)))
+         :interval-seconds 60
+         :run (fn [fail?]
+                (swap! clock + 250)
+                (when fail?
+                  (throw (ex-info "boom /srv/secret/path" {}))))}
+
+        view
+        #(with-redefs [workers/now-ms (fn [] @clock)]
+           (#'workers/run-once % job)
+           (workers/job-view job (get @@#'workers/records (:id job)) @clock))
+
+        succeeded
+        (view false)
+
+        failed
+        (view true)
+
+        recovered
+        (view false)]
+    (is
+     (= {:state :ok :runs 1 :failures 0 :last-duration-ms 250 :next-run 61250}
+        (select-keys succeeded [:state :runs :failures :last-duration-ms :next-run :error-message])))
+    (is
+     (= {:state :failed :runs 2 :failures 1 :error-message workers/failed-message}
+        (select-keys failed [:state :runs :failures :error-message])))
+    (is
+     (= {:state :ok :runs 3 :failures 1}
+        (select-keys recovered [:state :runs :failures :error-message])))))
+
+(deftest a-run-that-takes-far-too-long-is-stuck
+  (let [job
+        {:id :slow :interval-seconds 60}]
+    (is
+     (= [:waiting :running :stuck :stuck]
+        (mapv #(:state (workers/job-view job %1 %2))
+              [nil {:running-since 0} {:running-since 0} {:running-since 0 :last-result :ok}]
+              [0 (* 4 60 1000) (inc (* 5 60 1000)) (* 60 60 1000)])))
+    (is
+     (= :running
+        (:state (workers/job-view {:id :sync :interval-seconds 600} {:running-since 0} (* 20 60 1000)))))))
