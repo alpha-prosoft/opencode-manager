@@ -1,9 +1,9 @@
 # Local single sign-on: Keycloak as the OpenID Connect provider of the manager.
 #
-#   docker compose -f compose.yml -f compose.keycloak.yml up -d
+#   docker compose -f compose.yml -f it/compose.yml -f it/compose.keycloak.yml up -d
 #
 # Local only: Keycloak runs in dev mode over plain http with the realm
-# imported from deploy/keycloak (users and passwords in README, "Local
+# imported from it/deploy/keycloak (users and passwords in README, "Local
 # single sign-on"). The browser opens http://keycloak.localhost:8180, and the
 # manager reaches Keycloak at the very same URL: keycloak.localhost resolves to
 # the loopback address on the host, and inside opencode-net it is a network
@@ -25,7 +25,7 @@ services:
     ports:
       - "${KEYCLOAK_PORT:-8180}:${KEYCLOAK_PORT:-8180}"
     volumes:
-      - ./deploy/keycloak:/opt/keycloak/data/import:ro
+      - ./it/deploy/keycloak:/opt/keycloak/data/import:ro
     networks:
       opencode-net:
         aliases: [keycloak.localhost]

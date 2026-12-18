@@ -44,16 +44,16 @@ make dev
 `make dev` does three things, which you can also run one by one:
 
 ```bash
-./scripts/seed-local-repos.sh                         # publish the example repositories under local/repos
-docker compose --profile images build opencode-dev    # build the session image with Python, Node and git
-docker compose up -d --build                          # build and start the stack
+./it/scripts/seed-local-repos.sh                       # publish the example repositories under local/repos
+docker compose -f compose.yml -f it/compose.yml --profile images build opencode-dev    # build the session image with Python, Node and git
+docker compose -f compose.yml -f it/compose.yml up -d --build                          # build and start the stack
 ```
 
-The seed script turns `examples/tenants/<tenant>/onboarding` and every `examples/tenants/<tenant>/teams/<team>` into local Git repositories (`acme-onboarding`, `acme-demo`, `acme-payments`, `acme-ops`, …) and publishes the demo service the example workflows work on. Run it again after you change a file under `examples/`; the platform picks the change up at its next sync.
+The seed script turns `it/examples/tenants/<tenant>/onboarding` and every `it/examples/tenants/<tenant>/teams/<team>` into local Git repositories (`acme-onboarding`, `acme-demo`, `acme-payments`, `acme-ops`, …) and publishes the demo service the example workflows work on. Run it again after you change a file under `it/examples/`; the platform picks the change up at its next sync.
 
 `make logs` follows the manager's log, `make down` stops the stack and `make clean` also removes its volumes (the database, session workspaces) and any session containers.
 
-`make dev` starts whatever compose files your `.env` names in `COMPOSE_FILE` (by default only `compose.yml`). `make dev-full` always starts the stack together with Keycloak, Gerrit and Jenkins, described under [Optional overlays](#optional-overlays).
+`make dev` starts whatever compose files your `.env` names in `COMPOSE_FILE` (by default `compose.yml`, the product, and `it/compose.yml`, the example tenants with the test login). `make dev-full` always starts the stack together with Keycloak, Gerrit and Jenkins, described under [Optional overlays](#optional-overlays).
 
 ### Your own repositories
 
@@ -82,7 +82,7 @@ TENANTS='[{"name":"acme","onboarding":"file:///repos/acme-onboarding"}]'
 
 ### Sign in with the test login
 
-Open <http://localhost:8080>. The evaluation stack runs with `MANAGER_AUTH_MODE=login`: a login page without passwords that lists test people. Each person's claims come from `examples/dev-users.json`, in the shape an identity provider would send them.
+Open <http://localhost:8080>. The evaluation stack runs with `MANAGER_AUTH_MODE=login`: a login page without passwords that lists test people. Each person's claims come from `it/examples/dev-users.json`, in the shape an identity provider would send them.
 
 | User | Tenant | Teams and roles |
 |---|---|---|
@@ -115,8 +115,8 @@ cd service && MANAGER_URL=http://localhost:8080 clojure -M:e2e
 
 ```bash
 make dev-full                                                                   # everything below at once
-docker compose -f compose.yml -f compose.keycloak.yml up -d                     # sign in through a local Keycloak
-docker compose -f compose.yml -f compose.keycloak.yml -f compose.ci.yml up -d   # plus a local Gerrit and Jenkins
+docker compose -f compose.yml -f it/compose.yml -f it/compose.keycloak.yml up -d                     # sign in through a local Keycloak
+docker compose -f compose.yml -f it/compose.yml -f it/compose.keycloak.yml -f it/compose.ci.yml up -d   # plus a local Gerrit and Jenkins
 ```
 
 The Keycloak overlay is described in [Connect your identity provider](identity.md#worked-example-keycloak-on-your-laptop), the Gerrit and Jenkins overlay in [Automate the work](automate.md#try-it-locally).

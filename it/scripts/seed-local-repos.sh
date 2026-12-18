@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Publish the example tenants as git repositories under local/repos/<name>, which compose mounts into the
-# manager as file:///repos/<name>: examples/tenants/<tenant>/onboarding as <tenant>-onboarding, every team repo
-# examples/tenants/<tenant>/teams/<team> as <tenant>-<team>, the demo service, and anything in local/sources/<name>.
+# manager as file:///repos/<name>: it/examples/tenants/<tenant>/onboarding as <tenant>-onboarding, every team repo
+# it/examples/tenants/<tenant>/teams/<team> as <tenant>-<team>, the demo service, and anything in local/sources/<name>.
 #
 # SEED_VARIANT=docs publishes the documentation variant instead (make docs-stack): every LLM connection points at
-# the scripted LLM of compose.docs.yml, scheduled workflows run less often, and each repository is made anew as one
+# the scripted LLM of it/compose.docs.yml, scheduled workflows run less often, and each repository is made anew as one
 # commit with a fixed date, so its version is the same on every run. The examples themselves are never changed;
 # local/sources is left out.
 set -euo pipefail
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
 repos="$root/local/repos"
 variant="${SEED_VARIANT:-}"
 mkdir -p "$repos"
@@ -88,18 +88,18 @@ fixture_branch() {
 }
 
 echo "Publishing repositories to $repos${variant:+ ($variant variant)}"
-for tenant_dir in "$root"/examples/tenants/*/; do
+for tenant_dir in "$root"/it/examples/tenants/*/; do
   tenant="$(basename "$tenant_dir")"
   publish "$tenant-onboarding" "$tenant_dir/onboarding"
   for team_dir in "$tenant_dir"/teams/*/; do
     publish "$tenant-$(basename "$team_dir")" "$team_dir"
   done
 done
-publish demo-service "$root/examples/demo-service"
-fixture_branch demo-service e2e-review "$root/examples/review-fixture"
+publish demo-service "$root/it/examples/demo-service"
+fixture_branch demo-service e2e-review "$root/it/examples/review-fixture"
 if [ "$variant" != docs ] && [ -d "$root/local/sources" ]; then
   for source in "$root"/local/sources/*/; do
     publish "$(basename "$source")" "$source"
   done
 fi
-echo "The local Gerrit (docker compose -f compose.yml -f compose.ci.yml up -d) imports examples/demo-service itself on its first start."
+echo "The local Gerrit (docker compose -f compose.yml -f it/compose.yml -f it/compose.ci.yml up -d) imports it/examples/demo-service itself on its first start."

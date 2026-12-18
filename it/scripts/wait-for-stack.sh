@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Wait until the local stack answers: the manager through Traefik, Keycloak, Gerrit (set up by gerrit-init) and
-# Jenkins, and the first sync of every tenant has finished. Usage: scripts/wait-for-stack.sh [seconds, default 600]
+# Jenkins, and the first sync of every tenant has finished. Usage: it/scripts/wait-for-stack.sh [seconds, default 600]
 set -euo pipefail
-root="$(cd "$(dirname "$0")/.." && pwd)"
+root="$(cd "$(dirname "$0")/../.." && pwd)"
 deadline=$(( $(date +%s) + ${1:-600} ))
 manager="${MANAGER_URL:-http://localhost:8080}"
 keycloak="http://keycloak.localhost:${KEYCLOAK_PORT:-8180}/realms/agent-platform/.well-known/openid-configuration"
-tenants="$(find "$root/examples/tenants" -mindepth 1 -maxdepth 1 -type d | wc -l)"
+tenants="$(find "$root/it/examples/tenants" -mindepth 1 -maxdepth 1 -type d | wc -l)"
 
 answers() {
   curl --silent --fail --output /dev/null --max-time 5 "$@"

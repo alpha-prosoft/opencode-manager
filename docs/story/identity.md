@@ -171,10 +171,10 @@ Every refusal with its fix is in [Troubleshooting](../reference/troubleshooting.
 The repository has a ready-made Keycloak realm. Start the evaluation stack with the Keycloak overlay:
 
 ```sh
-docker compose -f compose.yml -f compose.keycloak.yml up -d
+docker compose -f compose.yml -f it/compose.yml -f it/compose.keycloak.yml up -d
 ```
 
-This adds Keycloak in development mode with the realm `agent-platform` imported from `deploy/keycloak/agent-platform-realm.json`, and switches the manager to oidc mode with these settings:
+This adds Keycloak in development mode with the realm `agent-platform` imported from `it/deploy/keycloak/agent-platform-realm.json`, and switches the manager to oidc mode with these settings:
 
 ```sh
 MANAGER_AUTH_MODE=oidc

@@ -1,4 +1,4 @@
-# Browser access to the local CI stack (compose.ci.yml) through Traefik: http://gerrit.localhost:8080 and
+# Browser access to the local CI stack (it/compose.ci.yml) through Traefik: http://gerrit.localhost:8080 and
 # http://jenkins.localhost:8080. The ci-routes service copies this file into Traefik's dynamic directory.
 http:
   routers:

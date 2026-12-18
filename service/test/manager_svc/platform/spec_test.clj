@@ -18,7 +18,7 @@
 
 (deftest snake-case-files-decode-to-kebab-case
   (let [{:keys [value errors]}
-        (spec/parse-tenant (slurp "../examples/tenants/acme/onboarding/tenant.json"))]
+        (spec/parse-tenant (slurp "../it/examples/tenants/acme/onboarding/tenant.json"))]
     (is
      (= []
         errors))
@@ -43,10 +43,10 @@
 
 (deftest team-config-decodes-and-checks-against-the-tenant
   (let [tenant
-        (:value (spec/parse-tenant (slurp "../examples/tenants/acme/onboarding/tenant.json")))
+        (:value (spec/parse-tenant (slurp "../it/examples/tenants/acme/onboarding/tenant.json")))
 
         {:keys [value errors]}
-        (spec/parse-team-config tenant "demo" (slurp "../examples/tenants/acme/teams/demo/.platform/team.json"))]
+        (spec/parse-team-config tenant "demo" (slurp "../it/examples/tenants/acme/teams/demo/.platform/team.json"))]
     (is
      (= []
         errors))
@@ -88,7 +88,7 @@
 
 (deftest required-credentials-must-be-ones-people-provide
   (let [tenant
-        (:value (spec/parse-tenant (slurp "../examples/tenants/acme/onboarding/tenant.json")))
+        (:value (spec/parse-tenant (slurp "../it/examples/tenants/acme/onboarding/tenant.json")))
 
         team-errors
         (fn [team-id required]
@@ -99,7 +99,7 @@
           (select-keys (spec/credential tenant "PAGERDUTY_TOKEN") [:id :required :provided-by :teams])))
       (is
        (= {:value ["JIRA_TOKEN" "WHOAMI_TOKEN"] :errors []}
-          (update (spec/parse-team-config tenant "ops" (slurp "../examples/tenants/acme/teams/ops/.platform/team.json"))
+          (update (spec/parse-team-config tenant "ops" (slurp "../it/examples/tenants/acme/teams/ops/.platform/team.json"))
                   :value :required-credentials))))
     (testing "credentials are optional unless marked"
       (is

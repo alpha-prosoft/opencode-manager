@@ -2,7 +2,7 @@
 
 This page is for the tenant admin, with one step for the platform operator. You build the tenant's `tenant.json` piece by piece, the operator registers the tenant, and you check the first sync and set the tenant's credential values. At the end the tenant `acme` exists on the platform with its LLM connection, credentials, tool servers and teams.
 
-The finished file is [examples/tenants/acme/onboarding/tenant.json](https://github.com/alpha-prosoft/opencode-manager/blob/main/examples/tenants/acme/onboarding/tenant.json). Every field is listed in the [tenant.json reference](../reference/tenant-json.md).
+The finished file is [it/examples/tenants/acme/onboarding/tenant.json](https://github.com/alpha-prosoft/opencode-manager/blob/main/examples/tenants/acme/onboarding/tenant.json). Every field is listed in the [tenant.json reference](../reference/tenant-json.md).
 
 ## The onboarding repository
 
@@ -149,7 +149,7 @@ An MCP server gives agents tools. Agents never talk to it directly: the platform
 
 The MCP servers of the examples are in the repository: `images/mcp-bitbucket`, a small read-only Bitbucket Cloud server, and `images/mcp-jenkins`, a read-only Jenkins server (`whoami`, `list_jobs`, `get_builds`, `get_build`, `get_build_log`). Neither holds credentials of its own: each forwards the `Authorization` header the gateway adds.
 
-**Seeing which account is used.** The third one, `images/mcp-whoami`, is a mock with nothing behind it: its `whoami` tool answers with the credential the gateway called it with, so you can watch the rules above at work. Both example tenants declare it as the MCP server `whoami` with the credential `WHOAMI_TOKEN` (`tenant`, `team`, `user`; checked on save by the mock, which accepts any made-up value starting with `whoami-`), and every example team has a **Who am I workspace**. Start one, ask the agent who it is, then set a value for the tenant, the team or yourself (`whoami-tenant-acme`, `whoami-team-demo`, `whoami-user-bob`) and ask again. Out of the box the answer is `whoami-operator`, the operator's secret that compose.yml gives every tenant. acme also has `WHOAMI_ACCOUNT` (a username and secret only tenant and team admins set, sent as basic auth to `whoami-account`), globex `WHOAMI_KEY` (each person's own, sent in the `X-Api-Key` header to `whoami-key`, for the lab team only).
+**Seeing which account is used.** The third one, `it/images/mcp-whoami`, is a mock with nothing behind it: its `whoami` tool answers with the credential the gateway called it with, so you can watch the rules above at work. Both example tenants declare it as the MCP server `whoami` with the credential `WHOAMI_TOKEN` (`tenant`, `team`, `user`; checked on save by the mock, which accepts any made-up value starting with `whoami-`), and every example team has a **Who am I workspace**. Start one, ask the agent who it is, then set a value for the tenant, the team or yourself (`whoami-tenant-acme`, `whoami-team-demo`, `whoami-user-bob`) and ask again. Out of the box the answer is `whoami-operator`, the operator's secret that compose.yml gives every tenant. acme also has `WHOAMI_ACCOUNT` (a username and secret only tenant and team admins set, sent as basic auth to `whoami-account`), globex `WHOAMI_KEY` (each person's own, sent in the `X-Api-Key` header to `whoami-key`, for the lab team only).
 
 ### Limit where Git secrets go
 
@@ -234,9 +234,9 @@ In production:
 
 4. Give the operator the repository's address and, if it is private, a token that can read it. The operator stores the token as an operator secret and registers the tenant (next section).
 
-On the laptop the repository already exists: the seed script publishes `examples/tenants/acme/onboarding` as the local repository `acme-onboarding`.
+On the laptop the repository already exists: the seed script publishes `it/examples/tenants/acme/onboarding` as the local repository `acme-onboarding`.
 
-1. Edit `examples/tenants/acme/onboarding/tenant.json`.
+1. Edit `it/examples/tenants/acme/onboarding/tenant.json`.
 2. Publish the change. The script prints the new commit, for example `acme-onboarding: 3f2a9c1`:
 
     ```bash

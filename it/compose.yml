@@ -1,0 +1,49 @@
+# The local development and test stack: the product's compose.yml plus the example tenants (it/examples), the
+# password-free test login and the MCP servers the examples use.
+#
+#   make dev            (seed the example repositories, build, start)
+#   docker compose -f compose.yml -f it/compose.yml up -d --build
+#
+# Paths are relative to the repository root, the directory of the first compose file.
+services:
+  manager:
+    environment:
+      # Local stack only: username login without a password.
+      MANAGER_AUTH_MODE: ${MANAGER_AUTH_MODE:-login}
+      MANAGER_TENANTS: ${TENANTS:-[{"name":"acme","onboarding":"file:///repos/acme-onboarding"},{"name":"globex","onboarding":"file:///repos/globex-onboarding"}]}
+      MANAGER_OPERATORS: ${MANAGER_OPERATORS:-oscar}
+      # Login mode only: the claims each test username logs in with.
+      MANAGER_DEV_USERS_FILE: /config/dev-users.json
+      # The operator's values of the example tenants' WHOAMI_TOKEN and WHOAMI_ACCOUNT credentials: made up,
+      # accepted only by mcp-whoami. Tenant admins, teams and people can still set their own.
+      PLATFORM_SECRET_WHOAMI_TOKEN: whoami-operator
+      PLATFORM_SECRET_WHOAMI_ACCOUNT: whoami-operator-secret
+      PLATFORM_SECRET_WHOAMI_ACCOUNT_USERNAME: whoami-operator
+    volumes:
+      - ./it/examples/dev-users.json:/config/dev-users.json:ro
+      - ./local/repos:/repos:ro
+
+  mcp-bitbucket:
+    image: opencode-platform/mcp-bitbucket:dev
+    build: ./images/mcp-bitbucket
+    read_only: true
+    networks: [opencode-net]
+    restart: unless-stopped
+
+  mcp-jenkins:
+    image: opencode-platform/mcp-jenkins:dev
+    build: ./images/mcp-jenkins
+    read_only: true
+    environment:
+      JENKINS_URL: ${JENKINS_URL:-}
+    networks: [opencode-net]
+    restart: unless-stopped
+
+  # A mock (it/images/mcp-whoami): says back which credential the gateway called it with. On opencode-net only,
+  # like the other MCP servers: the manager reaches it, sandboxes do not.
+  mcp-whoami:
+    image: opencode-platform/mcp-whoami:dev
+    build: ./it/images/mcp-whoami
+    read_only: true
+    networks: [opencode-net]
+    restart: unless-stopped

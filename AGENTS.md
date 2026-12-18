@@ -14,7 +14,7 @@ The platform is two Clojure projects:
 ```sh
 cd web && npm install && npm run fonts && clojure -M:shadow-cljs watch app   # or: release app
 cd service && MANAGER_UI_DIST_DIR=../web/www MANAGER_DATA_DIR=/tmp/manager MANAGER_AUTH_MODE=login \
-  MANAGER_DEV_USERS_FILE=../examples/dev-users.json MANAGER_OPERATORS=oscar \
+  MANAGER_DEV_USERS_FILE=../it/examples/dev-users.json MANAGER_OPERATORS=oscar \
   MANAGER_TENANTS='[{"name":"acme","onboarding":"file:///repos/acme-onboarding"}]' \
   MANAGER_PUBLIC_PORT_INTERNAL=18000 MANAGER_SANDBOX_PORT=18001 \
   MANAGER_CONTENT_SECURITY_POLICY=off clojure -M:run    # CSP off only for a shadow-cljs watch build
@@ -22,7 +22,7 @@ cd service && clojure -M:test:unit          # backend unit tests
 cd web && clojure -M:shadow-cljs compile test   # UI unit tests (node, jsdom where a DOM is needed)
 cd web && clojure -M:it                     # Playwright tests against MANAGER_URL (default http://localhost:18000)
 cd service && MANAGER_URL=http://localhost:8080 clojure -M:e2e   # end-to-end against the compose stack (real LLM)
-cd service && MANAGER_URL=http://localhost:8080 clojure -M:e2e-ci   # only the Gerrit/Jenkins flows (compose.ci.yml)
+cd service && MANAGER_URL=http://localhost:8080 clojure -M:e2e-ci   # only the Gerrit/Jenkins flows (it/compose.ci.yml)
 cd service && MANAGER_URL=http://localhost:8080 clojure -M:e2e-credentials   # only the credential hierarchy (no LLM, about 90 s)
 ```
 
@@ -43,8 +43,8 @@ username's claims from `MANAGER_DEV_USERS_FILE`. `oidc` is the browser login thr
 whose issuer must match a configured one), `MANAGER_OIDC_CLIENT_ID`, `MANAGER_OIDC_CLIENT_SECRET` or
 `MANAGER_OIDC_CLIENT_SECRET_FILE` (neither: a public client), `MANAGER_OIDC_SCOPES` (default `openid profile email`),
 `MANAGER_OIDC_REDIRECT_URL` (default `<public URL>/api/auth/oidc/callback`) and `MANAGER_OIDC_CLAIMS_SOURCE`
-(`id_token` default, `access_token`, `userinfo`, comma separated, later ones winning). `compose.keycloak.yml` runs
-it locally against Keycloak (realm in `deploy/keycloak`, users and passwords in the README's quick start and `docs/story/identity.md`). Tenants, the claims parser and operators are configured as
+(`id_token` default, `access_token`, `userinfo`, comma separated, later ones winning). `it/compose.keycloak.yml` runs
+it locally against Keycloak (realm in `it/deploy/keycloak`, users and passwords in the README's quick start and `docs/story/identity.md`). Tenants, the claims parser and operators are configured as
 described in [Tenants, teams and people](#tenants-teams-and-people).
 
 Identity provider key material (`manager-svc.idp`, one implementation for jwt and oidc mode; `<MODE>` is `JWT` or
@@ -512,7 +512,7 @@ message.
 - End to end: `service/test-e2e/manager_svc/e2e.clj` (alias `:e2e`) drives a
   running compose stack through the API, Traefik and `docker exec` probes. `e2e_ci.clj` (alias `:e2e-ci`, and
   part of `:e2e` when Gerrit and Jenkins answer) covers the Gerrit review and Jenkins build flows against
-  `compose.yml` + `compose.ci.yml`. `e2e_webhooks.clj` (part of `:e2e`) calls `/hooks/...` with every auth type and
+  `compose.yml` + `it/compose.ci.yml`. `e2e_webhooks.clj` (part of `:e2e`) calls `/hooks/...` with every auth type and
   follows a webhook-started analysis run. `e2e_credentials.clj` (alias `:e2e-credentials`, and part of `:e2e`) is
   the specification of the credential hierarchy: it starts a whoami workspace in every team of both tenants (a
   person's, a team session, one a webhook starts; nobody is prompted, so it costs no tokens), stores values a
@@ -520,9 +520,9 @@ message.
   Its tables say who gets which value (`resolution`), who may set what (`who-may-set`) and what the gateway
   refuses (`refusals`); add a rule as a row there. It also covers kinds and headers, forks, the check on save, the
   audit trail, required credentials, the gateway key and a server that is down.
-- The mock MCP server `whoami` (`images/mcp-whoami`, in compose.yml and both example tenants) answers with the
+- The mock MCP server `whoami` (`it/images/mcp-whoami`, in it/compose.yml and both example tenants) answers with the
   credential it was called with and accepts only made-up values starting with `whoami-` (`whoami-tenant-acme`,
-  `whoami-team-demo`, `whoami-user-bob`; compose.yml gives every tenant the operator's `whoami-operator`). Tests
+  `whoami-team-demo`, `whoami-user-bob`; it/compose.yml gives every tenant the operator's `whoami-operator`). Tests
   that need a checked credential or an MCP tool use it: no test needs a real token, a file in `local/secrets`
   other than the LLM's, or a service outside the compose stack.
 - UI unit tests: `web/test/unit/manager_web/**/*_test.cljs`, run on node by the shadow-cljs `:test` build
@@ -531,7 +531,7 @@ message.
 - UI: Playwright integration tests in `web/test/it/manager_web/*_it.clj` with
   `testing.pw` (`with-ui`, `step`) and `manager-web.helpers`, against a running stack (`MANAGER_URL`). They drive
   real flows (start a workflow and follow it to its result, session actions, credentials, admin actions), not
-  only rendering. `oidc_it` logs in through Keycloak (stack with `compose.keycloak.yml`, skipped otherwise); it
+  only rendering. `oidc_it` logs in through Keycloak (stack with `it/compose.keycloak.yml`, skipped otherwise); it
   finds Keycloak's login inputs by their stable ids (`#username`, `#password`, `#kc-login`), the only exception to
   the el-id rule, since that page is third-party.
 - `docs/test-coverage.md` maps every feature to its unit test, API e2e check and UI IT test. Keep it current
@@ -541,11 +541,11 @@ message.
   and annotated screenshots are generated by `web/test/guide/manager_web/*` (`make guide`; each guide is shot as a
   person with exactly that role). Change a guide's text in that code, not in `docs/guide/*.md`. The guides are made
   on the documentation stack, so that they are the same on every run and cost nothing: `make docs-stack` (`clean`,
-  then `dev-full` plus `compose.docs.yml`) starts `llm-script` (`images/llm-script`, a stateless OpenAI-compatible
+  then `dev-full` plus `it/compose.docs.yml`) starts `llm-script` (`it/images/llm-script`, a stateless OpenAI-compatible
   server that plays `scenarios.json`: per task a fixed list of assistant turns with text, tool calls and token
   usage; the scenario is found by phrases in the conversation, the turn by its number of assistant messages) and
-  publishes the docs variant of the examples (`SEED_VARIANT=docs scripts/seed-local-repos.sh`: the LLM connection
-  points at `llm-script`, operator secrets are the placeholders of `deploy/docs-secrets`, the scheduled workflow runs every 8 minutes, one commit per repository with a fixed
+  publishes the docs variant of the examples (`SEED_VARIANT=docs it/scripts/seed-local-repos.sh`: the LLM connection
+  points at `llm-script`, operator secrets are the placeholders of `it/deploy/docs-secrets`, the scheduled workflow runs every 8 minutes, one commit per repository with a fixed
   date; `examples/` stays as shipped). `clojure -M:guide` then plays the cast once per stack
   (`manager-web.guide-seed`: acme's people start runs, share sessions, add credentials and call a webhook in a
   fixed order under fixed ids) before it shoots the guides. A new figure that needs agent output gets a scenario

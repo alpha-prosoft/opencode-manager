@@ -154,13 +154,13 @@ The CI overlay adds a Gerrit and a Jenkins to the evaluation stack, with account
 
 ```bash
 ./scripts/seed-local-repos.sh
-docker compose -f compose.yml -f compose.ci.yml up -d --build
+docker compose -f compose.yml -f it/compose.yml -f it/compose.ci.yml up -d --build
 ```
 
 Nothing needs configuring by hand; every step is automatic and safe to repeat:
 
-- **Gerrit** starts with its admin account. A one-shot `gerrit-init` container sets the admin's HTTP password, creates the platform's account `platform` and the project `demo-service` from `examples/demo-service`.
-- **Jenkins** (configuration in `deploy/jenkins`) has the users `admin` and `platform` (with a fixed API token), the job `demo-service-verify` (checks out a patch set, runs `python3 -m unittest`, names the commit in the build description) and `gerrit-poll`, which every minute starts the verify job for each new patch set of an open change.
+- **Gerrit** starts with its admin account. A one-shot `gerrit-init` container sets the admin's HTTP password, creates the platform's account `platform` and the project `demo-service` from `it/examples/demo-service`.
+- **Jenkins** (configuration in `it/deploy/jenkins`) has the users `admin` and `platform` (with a fixed API token), the job `demo-service-verify` (checks out a patch set, runs `python3 -m unittest`, names the commit in the build description) and `gerrit-poll`, which every minute starts the verify job for each new patch set of an open change.
 - The manager gets `MANAGER_HTTP_GIT_HOSTS=gerrit`, because this Gerrit speaks plain http on the compose network, and the acme tenant's values of the `GERRIT_TOKEN` and `JENKINS_TOKEN` credentials as operator secrets. The `mcp-jenkins` server gets `JENKINS_URL=http://jenkins:8080`.
 
 | URL | What |
@@ -185,7 +185,7 @@ The repository's automated check for these two flows, and the command that remov
 
 ```bash
 (cd service && MANAGER_URL=http://localhost:8080 clojure -M:e2e-ci)
-docker compose -f compose.yml -f compose.ci.yml down -v
+docker compose -f compose.yml -f it/compose.yml -f it/compose.ci.yml down -v
 ```
 
 ## Webhooks from other systems

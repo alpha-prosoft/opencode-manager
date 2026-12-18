@@ -79,7 +79,7 @@
         "team",
         "user"
       ],
-      "help": "Username is your Gerrit username; the secret is the HTTP password from Gerrit \u2192 Settings \u2192 HTTP Credentials. The local CI stack (compose.ci.yml) provides the platform account for the tenant."
+      "help": "Username is your Gerrit username; the secret is the HTTP password from Gerrit \u2192 Settings \u2192 HTTP Credentials. The local CI stack (it/compose.ci.yml) provides the platform account for the tenant."
     },
     {
       "id": "JENKINS_TOKEN",
@@ -94,7 +94,7 @@
         "team",
         "user"
       ],
-      "help": "Username is your Jenkins user; create the token under your user \u2192 Security \u2192 API Token. The local CI stack (compose.ci.yml) provides the platform's token for the tenant."
+      "help": "Username is your Jenkins user; create the token under your user \u2192 Security \u2192 API Token. The local CI stack (it/compose.ci.yml) provides the platform's token for the tenant."
     },
     {
       "id": "NEXUS_TOKEN",

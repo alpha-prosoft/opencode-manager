@@ -13,12 +13,12 @@
 
    How it is checked. Every session is a whoami workspace: a sandbox nobody
    prompts, so a pass costs no tokens. A call goes from inside the sandbox
-   through the MCP gateway to the mock server whoami (images/mcp-whoami),
+   through the MCP gateway to the mock server whoami (it/images/mcp-whoami),
    which answers with the credential it was called with. Values are made up
    and name whose they are: whoami-tenant-acme, whoami-team-demo,
    whoami-user-bob.
 
-   The example tenants declare (examples/tenants/*/onboarding/tenant.json):
+   The example tenants declare (it/examples/tenants/*/onboarding/tenant.json):
 
      acme    WHOAMI_TOKEN    token  tenant, team, user  server whoami          demo, payments, ops
              WHOAMI_ACCOUNT  basic  tenant, team        server whoami-account  demo, payments
@@ -1036,7 +1036,7 @@
                       (not (string/includes? (pr-str shown) "GERRIT_TOKEN")))
                  shown))
     (if-not (e2e-ci/reachable?)
-      (println "  Gerrit is not reachable: skipping how a project's repository credential resolves (compose.ci.yml)")
+      (println "  Gerrit is not reachable: skipping how a project's repository credential resolves (it/compose.ci.yml)")
       (try
         (e2e/check "a project's changes are listed with the tenant's value of its credential"
                    (sequential? (:ok (changes bob)))

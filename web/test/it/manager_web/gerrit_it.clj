@@ -1,5 +1,5 @@
 (ns manager-web.gerrit-it
-  "Gerrit results in the UI against compose.ci.yml: the Teams page lists the
+  "Gerrit results in the UI against it/compose.ci.yml: the Teams page lists the
    team's projects, and an implement-gerrit run shows its change as
    \"Change N\" with the patch set it pushed. Skipped when Gerrit is not
    reachable (GERRIT_URL, default http://gerrit.localhost:8080)."
@@ -81,7 +81,7 @@
               (fn []
                 (is
                  (false? (gerrit-reachable?))
-                 (str "Skipped: " gerrit-url " does not answer (docker compose -f compose.yml -f compose.ci.yml up -d)"))))
+                 (str "Skipped: " gerrit-url " does not answer (docker compose -f compose.yml -f it/compose.yml -f it/compose.ci.yml up -d)"))))
         (do
           (step "An implement-gerrit run shows its change, patch set and project"
                 (fn []

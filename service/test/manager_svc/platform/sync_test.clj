@@ -625,18 +625,18 @@
        (some-error? "another skill is also named lint" (f/errors-of system :harnesses "h"))))))
 
 (defn- publish-example!
-  "examples/tenants/<tenant>/teams/<team> as the git repository <tenant>-<team>."
+  "it/examples/tenants/<tenant>/teams/<team> as the git repository <tenant>-<team>."
   [roots tenant team]
   (let [dir
         (io/file roots (str tenant "-" team))]
     (f/git-repo! dir {})
-    (f/copy-tree! (str "../examples/tenants/" tenant "/teams/" team) dir)
+    (f/copy-tree! (str "../it/examples/tenants/" tenant "/teams/" team) dir)
     (f/commit-all! dir)))
 
 (defn- publish-onboarding!
   [roots tenant]
   (let [text
-        (string/replace (slurp (str "../examples/tenants/" tenant "/onboarding/tenant.json"))
+        (string/replace (slurp (str "../it/examples/tenants/" tenant "/onboarding/tenant.json"))
                         "file:///repos/" (str "file://" (.getPath (io/file roots)) "/"))]
     (f/git-repo! (io/file roots (str tenant "-onboarding")) {"tenant.json" text})))
 

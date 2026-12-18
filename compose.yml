@@ -60,9 +60,9 @@ services:
       MANAGER_DATA_DIR: /data
       DatabaseEndpoint: postgres
       DatabasePassword: ${POSTGRES_PASSWORD:-no-secret}
-      # Local stack only: username login without a password. Any other
-      # deployment uses jwt (the default) with issuer and audience.
-      MANAGER_AUTH_MODE: ${MANAGER_AUTH_MODE:-login}
+      # jwt (the default) needs the issuer, audience and keys below; it/compose.yml switches to the
+      # password-free test login for local development.
+      MANAGER_AUTH_MODE: ${MANAGER_AUTH_MODE:-jwt}
       MANAGER_JWT_JWKS_URL: ${MANAGER_JWT_JWKS_URL:-}
       MANAGER_JWT_SECRET: ${MANAGER_JWT_SECRET:-}
       MANAGER_JWT_ISSUER: ${MANAGER_JWT_ISSUER:-}
@@ -79,25 +79,16 @@ services:
       # Whose X-Forwarded-For names a webhook caller's address: only Traefik's
       # (by name, since its address on opencode-net is assigned at start).
       MANAGER_TRUSTED_PROXIES: ${MANAGER_TRUSTED_PROXIES:-traefik-public}
-      # Tenants (operator-owned): name and onboarding repository of each.
-      MANAGER_TENANTS: ${TENANTS:-[{"name":"acme","onboarding":"file:///repos/acme-onboarding"},{"name":"globex","onboarding":"file:///repos/globex-onboarding"}]}
-      MANAGER_OPERATORS: ${MANAGER_OPERATORS:-oscar}
-      # Login mode only: the claims each test username logs in with.
-      MANAGER_DEV_USERS_FILE: /config/dev-users.json
+      # Tenants (operator-owned): name and onboarding source of each.
+      MANAGER_TENANTS: ${TENANTS:-[]}
+      MANAGER_OPERATORS: ${MANAGER_OPERATORS:-}
       MANAGER_REAP_INTERVAL_SECONDS: ${MANAGER_REAP_INTERVAL_SECONDS:-300}
-      # The operator's values of the example tenants' WHOAMI_TOKEN and WHOAMI_ACCOUNT credentials: made up,
-      # accepted only by mcp-whoami. Tenant admins, teams and people can still set their own.
-      PLATFORM_SECRET_WHOAMI_TOKEN: whoami-operator
-      PLATFORM_SECRET_WHOAMI_ACCOUNT: whoami-operator-secret
-      PLATFORM_SECRET_WHOAMI_ACCOUNT_USERNAME: whoami-operator
     env_file:
       - path: ./local/manager.env
         required: false
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./local/secrets:/config/secrets:ro
-      - ./examples/dev-users.json:/config/dev-users.json:ro
-      - ./local/repos:/repos:ro
       - traefik-dynamic:/traefik/dynamic
       - manager-data:/data
       - opencode-shared:/shared
@@ -109,31 +100,6 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    restart: unless-stopped
-
-  mcp-bitbucket:
-    image: opencode-platform/mcp-bitbucket:dev
-    build: ./images/mcp-bitbucket
-    read_only: true
-    networks: [opencode-net]
-    restart: unless-stopped
-
-  mcp-jenkins:
-    image: opencode-platform/mcp-jenkins:dev
-    build: ./images/mcp-jenkins
-    read_only: true
-    environment:
-      JENKINS_URL: ${JENKINS_URL:-}
-    networks: [opencode-net]
-    restart: unless-stopped
-
-  # A mock (images/mcp-whoami): says back which credential the gateway called it with. On opencode-net only,
-  # like the other MCP servers: the manager reaches it, sandboxes do not.
-  mcp-whoami:
-    image: opencode-platform/mcp-whoami:dev
-    build: ./images/mcp-whoami
-    read_only: true
-    networks: [opencode-net]
     restart: unless-stopped
 
 networks:

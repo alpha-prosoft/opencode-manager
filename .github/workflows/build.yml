@@ -129,7 +129,7 @@ jobs:
             type=sha
       - uses: docker/build-push-action@v7
         with:
-          context: images/mcp-whoami
+          context: it/images/mcp-whoami
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.mcp-whoami-meta.outputs.tags }}
           labels: ${{ steps.mcp-whoami-meta.outputs.labels }}

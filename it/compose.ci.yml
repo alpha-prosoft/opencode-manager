@@ -1,10 +1,10 @@
 # Local Gerrit and Jenkins for the platform's pull request (Gerrit change) review and build following flows.
 #
-#   scripts/seed-local-repos.sh
-#   docker compose -f compose.yml -f compose.ci.yml up -d --build
+#   it/scripts/seed-local-repos.sh
+#   docker compose -f compose.yml -f it/compose.yml -f it/compose.ci.yml up -d --build
 #
 # Everything is set up on start, idempotently: gerrit-init sets the admin's HTTP password, creates the platform's
-# account and the demo-service project from examples/demo-service; Jenkins is configured as code with a verify job
+# account and the demo-service project from it/examples/demo-service; Jenkins is configured as code with a verify job
 # for demo-service and a poller that builds every new patch set. Browsers reach both through Traefik at
 # http://gerrit.localhost:8080 (development login: "Sign in" picks an account) and http://jenkins.localhost:8080
 # (admin / ${JENKINS_ADMIN_PASSWORD}). The manager and the MCP servers reach them as gerrit:8080 and jenkins:8080
@@ -32,7 +32,7 @@ services:
   gerrit-init:
     image: opencode-platform/ci-gerrit-init:dev
     build:
-      context: ./deploy/gerrit
+      context: ./it/deploy/gerrit
     environment:
       GERRIT_URL: http://gerrit:8080
       GERRIT_ADMIN_PASSWORD: ${GERRIT_ADMIN_PASSWORD:-gerrit-admin-secret}
@@ -41,7 +41,7 @@ services:
       GERRIT_PROJECT: demo-service
       GERRIT_SEED_DIR: /seed/demo-service
     volumes:
-      - ./examples/demo-service:/seed/demo-service:ro
+      - ./it/examples/demo-service:/seed/demo-service:ro
     networks: [opencode-net]
     depends_on:
       gerrit:
@@ -51,7 +51,7 @@ services:
   jenkins:
     image: opencode-platform/ci-jenkins:dev
     build:
-      context: ./deploy/jenkins
+      context: ./it/deploy/jenkins
     environment:
       JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:-jenkins-admin-secret}
       JENKINS_PLATFORM_USER: platform
@@ -78,7 +78,7 @@ services:
     command: ["cp", "/routes/ci.yml", "/traefik/dynamic/ci.yml"]
     user: "0"
     volumes:
-      - ./deploy/traefik/ci.yml:/routes/ci.yml:ro
+      - ./it/deploy/traefik/ci.yml:/routes/ci.yml:ro
       - traefik-dynamic:/traefik/dynamic
     network_mode: none
     depends_on:
@@ -94,7 +94,7 @@ services:
     environment:
       # The local Gerrit speaks plain http on the compose network.
       MANAGER_HTTP_GIT_HOSTS: gerrit
-      # The tenant's values of the GERRIT_TOKEN and JENKINS_TOKEN credentials (examples/tenants/acme), as the
+      # The tenant's values of the GERRIT_TOKEN and JENKINS_TOKEN credentials (it/examples/tenants/acme), as the
       # operator's secrets; tenant admins, teams and people can still set their own.
       PLATFORM_SECRET_GERRIT_TOKEN: ${GERRIT_PLATFORM_PASSWORD:-gerrit-platform-secret}
       PLATFORM_SECRET_GERRIT_TOKEN_USERNAME: platform

@@ -3,7 +3,7 @@
    played through the platform's API by its own people, always in the same
    order with the same names, inputs and ids. It needs the documentation
    stack (make docs-stack), whose scripted LLM answers each of these tasks
-   the same way every time (images/llm-script/scenarios.json), and runs once
+   the same way every time (it/images/llm-script/scenarios.json), and runs once
    per stack: a stack that has the first seeded run is left as it is."
   (:require [clojure.data.json :as json]
             [clojure.string :as string]
@@ -310,7 +310,7 @@
 
 (defn scripted-llm?
   "True when the example tenant the stack was seeded with (the docs variant
-   of scripts/seed-local-repos.sh) calls the scripted LLM."
+   of it/scripts/seed-local-repos.sh) calls the scripted LLM."
   []
   (let [published
         (java.io.File. "../local/repos/acme-onboarding/tenant.json")]

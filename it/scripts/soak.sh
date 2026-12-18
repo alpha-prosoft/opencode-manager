@@ -4,7 +4,7 @@
 # it took, what it reported, what the manager logged meanwhile and whether a
 # failure went away on a retry.
 #
-#   scripts/soak.sh [iterations] [pause-seconds]
+#   it/scripts/soak.sh [iterations] [pause-seconds]
 #
 # MANAGER_URL (default http://localhost:8080), SOAK_OUT (default a new
 # directory under /tmp) and SOAK_MANAGER (the manager's container, default
@@ -13,7 +13,7 @@
 # manager's thread dump, taken when a suite fails) and report.txt at the end.
 set -u
 
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 ITERATIONS="${1:-4}"
 PAUSE="${2:-1800}"
 OUT="${SOAK_OUT:-/tmp/manager-soak-$(date +%Y%m%d-%H%M%S)}"

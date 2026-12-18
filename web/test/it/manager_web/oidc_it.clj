@@ -1,6 +1,6 @@
 (ns manager-web.oidc-it
   "Single sign-on through Keycloak against a stack started with
-   compose.keycloak.yml (MANAGER_AUTH_MODE=oidc); skipped in other modes.
+   it/compose.keycloak.yml (MANAGER_AUTH_MODE=oidc); skipped in other modes.
 
    Keycloak's login page is a third-party page without el-ids, so its inputs
    are found by the ids its login theme keeps stable (#username, #password,
@@ -25,7 +25,7 @@
   (if-not (h/oidc-mode?)
     (is
      (contains? #{"login" "jwt"} @h/auth-mode)
-     "Skipped: the server is not in oidc mode (compose.keycloak.yml)")
+     "Skipped: the server is not in oidc mode (it/compose.keycloak.yml)")
     (with-ui [_page]
       (step "Anonymous visitors get the login page with a Sign in button, not the test personas"
             (fn []

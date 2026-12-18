@@ -23,13 +23,13 @@
 
 (def fixture
   "What the tests expect of the tenants the server runs with (MANAGER_TENANTS,
-   the example onboarding repositories published by scripts/seed-local-repos.sh)
+   the example onboarding repositories published by it/scripts/seed-local-repos.sh)
    and of its dev users file (MANAGER_DEV_USERS_FILE) in test login mode:
    tenant acme with tenant admin and demo team admin alice, member bob of team
    demo with the valid workflows whoami-workspace, requirements (analysis)
    and workspace (session), the personal credential JIRA_TOKEN (kind basic,
    provided by each user, no test request), WHOAMI_TOKEN (checked by the mock
-   MCP server whoami of images/mcp-whoami, which accepts made-up values
+   MCP server whoami of it/images/mcp-whoami, which accepts made-up values
    starting with whoami-; the operator's value comes with compose.yml),
    NEXUS_TOKEN (provided only by tenant and team admins), the LLM connection
    copilot, the MCP servers whoami and, in acme only, bitbucket; tenant globex

@@ -1,13 +1,13 @@
 (ns manager-svc.e2e
   "End-to-end checks of a running platform (docker compose up after
-   scripts/seed-local-repos.sh), ported from tests/e2e.py.
+   it/scripts/seed-local-repos.sh), ported from tests/e2e.py.
 
      cd service && MANAGER_URL=http://localhost:8080 clojure -M:e2e
 
    Runs use the real LLM. The code review reviews the e2e-review branch of
    demo-service. Which credential the MCP gateway uses for whom is the
    subject of manager-svc.e2e-credentials, which this pass runs as a section;
-   its mock MCP server whoami (images/mcp-whoami) stands in for every outside
+   its mock MCP server whoami (it/images/mcp-whoami) stands in for every outside
    service, so no check needs a real token."
   (:require [clojure.java.shell :as shell]
             [clojure.string :as string]
@@ -175,7 +175,7 @@
   (= "oidc" @auth-mode))
 
 (defn provider-password
-  "The local Keycloak realm's password of a user (deploy/keycloak, README)."
+  "The local Keycloak realm's password of a user (it/deploy/keycloak, README)."
   [username]
   username)
 
@@ -242,7 +242,7 @@
 
 (defn login
   "A person logged in: through the identity provider in oidc mode
-   (compose.keycloak.yml), else with the password-free test login."
+   (it/compose.keycloak.yml), else with the password-free test login."
   [username]
   (if (oidc-mode?)
     (let [{:keys [client callback]}
@@ -694,7 +694,7 @@
 
 (def bobs-whoami-token
   "bob's own value of WHOAMI_TOKEN: made up, as the whoami mock accepts them
-   (images/mcp-whoami)."
+   (it/images/mcp-whoami)."
   "whoami-user-bob")
 
 (defn- skills-and-tool-servers
@@ -2007,13 +2007,13 @@
   (some #(when (= team-id (:id %)) (some-> (:role %) name)) (:teams me)))
 
 (defn single-sign-on
-  "Logins through Keycloak (compose.keycloak.yml): tenant, teams and roles
+  "Logins through Keycloak (it/compose.keycloak.yml): tenant, teams and roles
    come from its token claims through the claims parser."
   [{:keys [alice bob gina oscar]}]
   (section "Single sign-on (OpenID Connect)")
   (let [reloaded
         (request oscar "POST" "/api/admin/reload-config" {})]
-    (check "the provider's endpoints and keys come from its discovery URL (compose.keycloak.yml)"
+    (check "the provider's endpoints and keys come from its discovery URL (it/compose.keycloak.yml)"
            (= ["reloaded" "reloaded"]
               (mapv #(some-> (get-in reloaded [:data :identity-provider % :status]) name) [:discovery :keys]))
            (:body reloaded)))

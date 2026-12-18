@@ -4,7 +4,7 @@
 - creates the platform's service account with its HTTP password,
 - creates the demo project and pushes the seed sources to its main branch.
 
-Configuration comes from the environment (see compose.ci.yml).
+Configuration comes from the environment (see it/compose.ci.yml).
 """
 
 import http.cookiejar

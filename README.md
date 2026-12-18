@@ -93,7 +93,7 @@ make dev
 
 Open <http://localhost:8080> and pick a person on the test login page. The login has no passwords and is for
 local use only (`MANAGER_AUTH_MODE=login`); each person's claims come from
-[examples/dev-users.json](examples/dev-users.json), as an identity provider would send them.
+[it/examples/dev-users.json](it/examples/dev-users.json), as an identity provider would send them.
 
 | User | Tenant | Teams and roles |
 |---|---|---|
@@ -118,7 +118,7 @@ local use only (`MANAGER_AUTH_MODE=login`); each person's claims come from
 | <http://keycloak.localhost:8180> | Keycloak, with `make dev-full` (admin console `admin` / `admin`; users' passwords are their usernames) |
 | <http://gerrit.localhost:8080>, <http://jenkins.localhost:8080> | Gerrit and Jenkins, with `make dev-full` |
 
-`make dev` starts the compose files your `.env` names in `COMPOSE_FILE` (only `compose.yml` by default).
+`make dev` starts the compose files your `.env` names in `COMPOSE_FILE` (`compose.yml` and `it/compose.yml`, the example tenants, by default).
 `make dev-full` always adds Keycloak for single sign-on and a local Gerrit and Jenkins for the change review and
 build-following flows. Any OpenAI-compatible LLM provider works instead of Copilot. The details, your own
 repositories and the Kubernetes installation are in
@@ -136,12 +136,13 @@ conventions.
 service/     manager-svc: the two listeners, commands and queries, workers; test-e2e/ is the end-to-end suite
 web/         manager-web: pages, theme, unit tests, Playwright tests, the guide's screenshot generator
 charts/      Helm chart
-deploy/      Keycloak realm, Gerrit and Jenkins setup, Traefik routes, placeholder secrets of the documentation stack
-examples/    tenants acme and globex with their onboarding and team repositories, dev users, the demo service
-images/      the session image, the example MCP servers (Bitbucket, Jenkins and the mock whoami) and the scripted LLM of the documentation stack
+images/      the session image and the MCP servers that ship (Bitbucket, Jenkins)
 schemas/     JSON Schemas for tenant.json, team.json and the definition files
-docs/        the documentation site (MkDocs)
-scripts/     seed-local-repos.sh, wait-for-stack.sh, stack-llm.sh, soak.sh, check-docs.py
+docs/        the documentation site (MkDocs); scripts/check-docs.py keeps it in step with the chart and settings
+compose.yml  the product alone: manager, postgres, Traefik
+it/          everything for development, tests and guides: compose overlays (example tenants, Keycloak, Gerrit and
+             Jenkins, the documentation stack), examples/ (tenants acme and globex, dev users, the demo service),
+             deploy/ (their setup), images/ (the mock whoami MCP server, the scripted LLM), scripts/ (seed, wait, soak)
 ```
 
 | `make` target | What it does |
@@ -152,7 +153,7 @@ scripts/     seed-local-repos.sh, wait-for-stack.sh, stack-llm.sh, soak.sh, chec
 | `clean` | Stops it and drops the local volumes and all session containers |
 | `logs` | Follows the manager's log |
 | `test` | Backend and UI unit tests |
-| `docs-stack` | `clean`, then starts the documentation stack: `dev-full` plus `compose.docs.yml`, with the docs variant of the example tenants, whose LLM connection is a scripted LLM, and waits until it is up and synced |
+| `docs-stack` | `clean`, then starts the documentation stack: `dev-full` plus `it/compose.docs.yml`, with the docs variant of the example tenants, whose LLM connection is a scripted LLM, and waits until it is up and synced |
 | `guide` | Regenerates the guides in `docs/guide/` (pages and screenshots) against the running stack; says which LLM the stack uses and warns when it is not the scripted one |
 | `docs-all` | `docs-stack`, `guide`, `docs`: the whole documentation from a clean stack |
 | `docs-check` | Runs `scripts/check-docs.py`: renders the documented Helm commands with `helm template` and checks every Helm value and `MANAGER_*` setting the docs name against the chart and `config.clj` |
@@ -165,7 +166,7 @@ scripts/     seed-local-repos.sh, wait-for-stack.sh, stack-llm.sh, soak.sh, chec
 | UI unit tests | `cd web && clojure -M:shadow-cljs compile test` |
 | API end to end (real LLM) | `cd service && MANAGER_URL=http://localhost:8080 clojure -M:e2e` (includes the Gerrit and Jenkins checks when they are up; `-M:e2e-ci` runs only those, `-M:e2e-credentials` only the credential hierarchy, which needs no LLM) |
 | UI end to end (Playwright) | `cd web && MANAGER_URL=http://localhost:8080 clojure -M:it` (in oidc mode the tests sign in through Keycloak) |
-| Soak | `scripts/soak.sh [iterations] [pause-seconds]`: runs both end-to-end suites repeatedly against a running stack and records durations, results, the manager's errors and whether a failure went away on a retry |
+| Soak | `it/scripts/soak.sh [iterations] [pause-seconds]`: runs both end-to-end suites repeatedly against a running stack and records durations, results, the manager's errors and whether a failure went away on a retry |
 | UI development | `cd web && npm install && npm run fonts && clojure -M:shadow-cljs watch app` (see [AGENTS.md](AGENTS.md) for running the service beside it) |
 
 ### Regenerating the guides
@@ -179,12 +180,12 @@ make guide        # plays the seeded cast once, then shoots the four guides (abo
 make docs         # checks and builds the site
 ```
 
-- `compose.docs.yml` adds `llm-script` ([images/llm-script](images/llm-script)): a small OpenAI-compatible server
+- `it/compose.docs.yml` adds `llm-script` ([it/images/llm-script](it/images/llm-script)): a small OpenAI-compatible server
   that answers chat completions from `scenarios.json`, a fixed list of assistant turns (text and tool calls) per
   task. It keeps no state and calls no model. The manager's LLM gateway reaches it; sandboxes do not.
-- `SEED_VARIANT=docs scripts/seed-local-repos.sh` publishes the docs variant of the example tenants: their LLM
-  connection points at `llm-script` (same id, models and prices; its secret and the other operator secrets are the placeholders in `deploy/docs-secrets`, never a real token), the scheduled workflow runs every 8 minutes, and
-  every repository is one commit with a fixed date. `examples/` itself is never changed.
+- `SEED_VARIANT=docs it/scripts/seed-local-repos.sh` publishes the docs variant of the example tenants: their LLM
+  connection points at `llm-script` (same id, models and prices; its secret and the other operator secrets are the placeholders in `it/deploy/docs-secrets`, never a real token), the scheduled workflow runs every 8 minutes, and
+  every repository is one commit with a fixed date. `it/examples/` itself is never changed.
 - `clojure -M:guide` first plays the cast (`web/test/guide/manager_web/guide_seed.clj`): the people of acme start
   runs, share sessions, add credentials and call a webhook, in a fixed order under fixed ids. A stack that already
   has the cast is not seeded again.

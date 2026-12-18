@@ -1,8 +1,8 @@
 (ns manager-svc.e2e-ci
-  "End-to-end checks of the Gerrit and Jenkins flows of compose.ci.yml,
+  "End-to-end checks of the Gerrit and Jenkins flows of it/compose.ci.yml,
    with the real LLM:
 
-     docker compose -f compose.yml -f compose.ci.yml up -d --build
+     docker compose -f compose.yml -f it/compose.yml -f it/compose.ci.yml up -d --build
      cd service && MANAGER_URL=http://localhost:8080 clojure -M:e2e-ci
 
    A change with a deliberate bug is pushed to Gerrit; the gerrit-review
@@ -139,7 +139,7 @@
     out))
 
 (defn push-buggy-change!
-  "Pushes examples/review-fixture (bulk_total with an off-by-one and a
+  "Pushes it/examples/review-fixture (bulk_total with an off-by-one and a
    truncating round) as a new change; returns its Change-Id."
   [subject]
   (let [dir
@@ -336,7 +336,7 @@
       (e2e/guarded "Gerrit changes and Jenkins builds" #(implement-and-follow-builds people))
       (finally
         (abandon-changes! people)))
-    (println "Gerrit and Jenkins are not reachable: skipping their section (docker compose -f compose.yml -f compose.ci.yml up -d)")))
+    (println "Gerrit and Jenkins are not reachable: skipping their section (docker compose -f compose.yml -f it/compose.yml -f it/compose.ci.yml up -d)")))
 
 (defn -main
   [& _args]

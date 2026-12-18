@@ -2,7 +2,7 @@
 
 This page is for the team admin. You create the team's repository: its limits, an agent, a harness and one workflow of each kind. At the end the team's members see workflows they can start.
 
-The complete example is the Demo team's repository, [examples/tenants/acme/teams/demo](https://github.com/alpha-prosoft/opencode-manager/tree/main/examples/tenants/acme/teams/demo). Field-level detail is in the [team.json reference](../reference/team-json.md) and in [Workflows, agents and harnesses](../reference/definitions.md).
+The complete example is the Demo team's repository, [it/examples/tenants/acme/teams/demo](https://github.com/alpha-prosoft/opencode-manager/tree/main/examples/tenants/acme/teams/demo). Field-level detail is in the [team.json reference](../reference/team-json.md) and in [Workflows, agents and harnesses](../reference/definitions.md).
 
 ## The team repository
 
@@ -255,9 +255,9 @@ In production:
 
 4. Ask the tenant admin to add the team to `tenant.json` with this repository's address, if it isn't there yet.
 
-On the laptop the Demo team's repository is `examples/tenants/acme/teams/demo`:
+On the laptop the Demo team's repository is `it/examples/tenants/acme/teams/demo`:
 
-1. Edit or add files under `examples/tenants/acme/teams/demo/.platform/`.
+1. Edit or add files under `it/examples/tenants/acme/teams/demo/.platform/`.
 2. Publish the change. The script prints the new commit of `acme-demo`:
 
     ```bash

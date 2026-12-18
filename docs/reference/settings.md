@@ -164,13 +164,13 @@ Where a Helm value names a Secret or ConfigMap, a second value names the key ins
 
 The Secret in `platformSecrets.existingSecret` has one key per operator secret name.
 
-## What compose.yml sets differently
+## What the compose files set differently
 
-The evaluation stack overrides these defaults. `local/manager.env`, if you create it, adds or overrides further settings.
+The evaluation stack (`compose.yml` with `it/compose.yml`) overrides these defaults. `local/manager.env`, if you create it, adds or overrides further settings.
 
-| Setting | In `compose.yml` | Setting's default |
+| Setting | In the evaluation stack | Setting's default |
 |---|---|---|
-| `MANAGER_AUTH_MODE` | `login` | `jwt` |
+| `MANAGER_AUTH_MODE` | `login` (`it/compose.yml`; `compose.yml` alone keeps `jwt`) | `jwt` |
 | `MANAGER_STORE` | `postgres` | `memory` |
 | `MANAGER_PUBLIC_PORT` | `8080` | none |
 | `MANAGER_PUBLIC_BIND_HOST` | `manager-public` | `0.0.0.0` |
@@ -179,9 +179,9 @@ The evaluation stack overrides these defaults. `local/manager.env`, if you creat
 | `MANAGER_TRUSTED_PROXIES` | `traefik-public` | empty |
 | `MANAGER_TENANTS` | `acme` and `globex` with `file:///repos/…` onboarding repositories | none |
 | `MANAGER_OPERATORS` | `oscar` | empty |
-| `MANAGER_DEV_USERS_FILE` | `/config/dev-users.json` (from `examples/dev-users.json`) | none |
+| `MANAGER_DEV_USERS_FILE` | `/config/dev-users.json` (from `it/examples/dev-users.json`) | none |
 
-`compose.keycloak.yml` switches `MANAGER_AUTH_MODE` to `oidc` and sets the `MANAGER_OIDC_*` settings; `compose.ci.yml` sets `MANAGER_HTTP_GIT_HOSTS=gerrit`.
+`it/compose.keycloak.yml` switches `MANAGER_AUTH_MODE` to `oidc` and sets the `MANAGER_OIDC_*` settings; `it/compose.ci.yml` sets `MANAGER_HTTP_GIT_HOSTS=gerrit`.
 
 ## Helm values without a setting
 

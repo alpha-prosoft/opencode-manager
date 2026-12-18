@@ -3,21 +3,21 @@
 #
 #   make docs-stack     (clean, seed the docs variant of the example tenants, build, start, wait)
 #
-# llm-script (images/llm-script) answers chat completions from images/llm-script/scenarios.json. It is on
+# llm-script (it/images/llm-script) answers chat completions from it/images/llm-script/scenarios.json. It is on
 # opencode-net only: the manager's LLM gateway reaches it, sandboxes do not. The docs variant of the example
-# tenants (SEED_VARIANT=docs scripts/seed-local-repos.sh) points their LLM connection at it. The operator's secret
-# files come from deploy/docs-secrets instead of local/secrets: placeholders, so no real token is used or sent
+# tenants (SEED_VARIANT=docs it/scripts/seed-local-repos.sh) points their LLM connection at it. The operator's secret
+# files come from it/deploy/docs-secrets instead of local/secrets: placeholders, so no real token is used or sent
 # anywhere and the stack looks the same on every machine.
 services:
   llm-script:
     image: opencode-platform/llm-script:dev
-    build: ./images/llm-script
+    build: ./it/images/llm-script
     read_only: true
     environment:
       LLM_SCRIPT_SCENARIOS: /script/scenarios.json
       LLM_SCRIPT_TRACE_DIR: ${LLM_SCRIPT_TRACE_DIR:-}
     volumes:
-      - ./images/llm-script:/script:ro
+      - ./it/images/llm-script:/script:ro
     tmpfs:
       - /tmp
     networks: [opencode-net]
@@ -28,7 +28,7 @@ services:
       # No idle session is stopped while the guides are made: what a screenshot shows as running stays running.
       MANAGER_REAP_INTERVAL_SECONDS: 10800
     volumes:
-      - ./deploy/docs-secrets:/config/secrets:ro
+      - ./it/deploy/docs-secrets:/config/secrets:ro
     depends_on:
       llm-script:
         condition: service_started

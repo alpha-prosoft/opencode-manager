@@ -1,4 +1,4 @@
-# Local Jenkins for compose.ci.yml: configuration as code, the pipeline plugins, Python for the demo service's
+# Local Jenkins for it/compose.ci.yml: configuration as code, the pipeline plugins, Python for the demo service's
 # tests and a poller that builds every new Gerrit patch set. Not for production use.
 FROM jenkins/jenkins:2.580.2-lts-jdk21
 USER root
