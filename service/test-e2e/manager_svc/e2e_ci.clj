@@ -149,7 +149,7 @@
         (change-id (str subject (UUID/randomUUID)))]
     (try
       (git! (.getParent dir) "clone" "--quiet" (str gerrit-url "/" project) (.getPath dir))
-      (io/copy (io/file ".." "examples" "review-fixture" "demo" "pricing.py") (io/file dir "demo" "pricing.py"))
+      (io/copy (io/file ".." "it" "examples" "review-fixture" "demo" "pricing.py") (io/file dir "demo" "pricing.py"))
       (git! dir "add" "--all")
       (git! dir "-c" "user.name=E2E" "-c" "user.email=e2e@example.com"
             "commit" "--quiet" "-m" (str subject "\n\nChange-Id: " id))
