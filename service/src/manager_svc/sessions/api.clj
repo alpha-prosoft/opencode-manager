@@ -157,6 +157,11 @@
   [system session]
   (links/entry-url (:settings system) session))
 
+(defn page-url
+  "Public URL of the session's page in the UI."
+  [system session]
+  (links/manager-page (:settings system) session))
+
 (defn workspace-dir
   "Path of the session's workspace on the shared mount."
   [system session-id]

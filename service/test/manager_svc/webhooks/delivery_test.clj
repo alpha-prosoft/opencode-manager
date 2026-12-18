@@ -31,7 +31,11 @@
    :evaluate (fn [webhook request]
                (workflows/evaluate nil (:tenant webhook) webhook request))
    :start-run! (fn [run-id attrs]
-                 (swap! started conj (assoc attrs :id run-id)))
+                 (when (some #(= run-id (:id %)) @started)
+                   (throw (ex-info "exists" {:status 409 :message "The run exists"})))
+                 (swap! started conj (assoc attrs :id run-id :status :running)))
+   :run (fn [run-id]
+          (some #(when (= run-id (:id %)) %) @started))
    :record! (fn [webhook-id record]
               (support/apply! (fixtures/platform-ctx) {:cmd-id :record-webhook-delivery :id webhook-id
                                                        :attrs {:delivery record}}))
@@ -372,3 +376,81 @@
       (is
        (= [[hook-id "d"]]
           (keys @buckets))))))
+
+(deftest an-idempotency-key-starts-one-run-however-often-it-is-sent
+  (mock/with-mock-dal
+    (with-platform
+      (save! "dave" hook-id (config))
+      (let [started
+            (atom [])
+
+            ports
+            (ports started)
+
+            send
+            #(delivery/handle ports (request :headers {"x-hook-token" "s3cret-token-1" "idempotency-key" %}
+                                             :body issue))
+
+            first-answer
+            (send "acme/infrastructure#12")
+
+            second-answer
+            (send "acme/infrastructure#12")
+
+            other-answer
+            (send "acme/infrastructure#13")]
+        (is
+         (= [202 200 202]
+            (map :status [first-answer second-answer other-answer])))
+        (is
+         (= (get-in first-answer [:body :run-id])
+            (get-in second-answer [:body :run-id])))
+        (is
+         (= {:existing true :status "running"}
+            (select-keys (:body second-answer) [:existing :status])))
+        (is
+         (= 2
+            (count @started)))
+        (is
+         (= (str (delivery/run-id-of hook-id "acme/infrastructure#12"))
+            (get-in first-answer [:body :run-id])))
+        (testing "a key too long to be one is refused"
+          (is
+           (= 422
+              (:status (send (apply str (repeat 201 "k")))))))))))
+
+(deftest the-caller-follows-a-run-its-webhook-started
+  (mock/with-mock-dal
+    (with-platform
+      (save! "dave" hook-id (config))
+      (let [started
+            (atom [])
+
+            ports
+            (ports started)
+
+            run-id
+            (parse-uuid (get-in (delivery/handle ports (request :headers {"x-hook-token" "s3cret-token-1"} :body issue))
+                                [:body :run-id]))
+
+            status-of
+            (fn [headers id]
+              (delivery/run-status ports {:tenant "acme" :webhook-id hook-id :run-id id :method :get
+                                          :headers headers :query {} :source-ip "203.0.113.7"}))]
+        (swap! started conj {:id #uuid "00000000-0000-0000-0000-00000000aaaa" :status :running
+                             :trigger {:webhook-id "another-webhook"}})
+        (is
+         (= {:status 200 :body {:run-id (str run-id) :status "running"}}
+            (status-of {"x-hook-token" "s3cret-token-1"} run-id)))
+        (testing "without the secret nothing is said"
+          (is
+           (= 401
+              (:status (status-of {} run-id)))))
+        (testing "a run another webhook started is not found"
+          (is
+           (= 404
+              (:status (status-of {"x-hook-token" "s3cret-token-1"} #uuid "00000000-0000-0000-0000-00000000aaaa")))))
+        (testing "nor is one that doesn't exist"
+          (is
+           (= 404
+              (:status (status-of {"x-hook-token" "s3cret-token-1"} (random-uuid))))))))))

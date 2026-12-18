@@ -16,9 +16,17 @@
    the test header; only that marks a delivery as a test and lets it skip
    the source address check.
 
+   A caller that may repeat itself (a scheduler polling pull requests) sends
+   an Idempotency-Key header: the run id is derived from the webhook and
+   the key, so the same key answers the run it started the first time (200
+   with :existing) and never starts a second one. The caller follows a run
+   it started at /hooks/<tenant>/<webhook-id>/runs/<run-id>, checked like a
+   delivery; a run another webhook started answers 404.
+
    ports are the side effects, so tests replace them:
      {:lookup (fn [tenant webhook-id] webhook-or-nil)
       :start-run! (fn [run-id attrs])
+      :run (fn [run-id] {:id :status :session-id :session-url :result :trigger}, or nil)
       :record! (fn [webhook-id delivery])
       :evaluate (fn [webhook request] {:inputs :errors :valid})
       :open (fn [webhook] {:secret :username})
@@ -27,6 +35,7 @@
       :now-ms (fn [])}"
   (:require [clojure.string :as string]
             [clojure.tools.logging :as log]
+            [lambda.uuid :as uuid]
             [manager-svc.auth :as auth]
             [manager-svc.time :as time]
             [manager-svc.webhooks.limiter :as limiter]
@@ -99,34 +108,94 @@
   [status detail error]
   {:status status :body {:detail detail} :error error})
 
-(defn- started
-  [{:keys [start-run!]} webhook inputs delivery-id]
-  (let [run-id
-        (random-uuid)
+(def idempotency-header
+  "idempotency-key")
 
-        {:keys [team-id workflow-id]}
+(def max-idempotency-key 200)
+
+(defn- idempotency-key
+  [{:keys [headers]}]
+  (let [value
+        (some-> (get headers idempotency-header) str string/trim)]
+    (when-not (string/blank? value)
+      value)))
+
+(defn run-id-of
+  "The run a webhook starts for an idempotency key: always the same one."
+  [webhook-id idempotency-key]
+  (uuid/named (str "webhook-run/" webhook-id "/" idempotency-key)))
+
+(defn- own-run
+  "The run with run-id when this webhook started it."
+  [{:keys [run]} webhook run-id]
+  (when-let [found
+             (run run-id)]
+    (when (= (str (:id webhook)) (str (get-in found [:trigger :webhook-id])))
+      found)))
+
+(defn- run-view
+  [found]
+  (into {:run-id (str (:id found))}
+        (remove (comp nil? val))
+        {:status (some-> (:status found) name)
+         :session-id (some-> (:session-id found) str)
+         :session-url (:session-url found)
+         :result (:result found)}))
+
+(defn- existing
+  [ports webhook run-id delivery-id]
+  (when-let [found
+             (own-run ports webhook run-id)]
+    {:status 200
+     :body (assoc (run-view found) :delivery-id (str delivery-id) :existing true)
+     :run-id run-id}))
+
+(defn- start
+  [{:keys [start-run!]} webhook inputs delivery-id run-id]
+  (let [{:keys [team-id workflow-id]}
         (:target webhook)]
-    (try
-      (start-run! run-id {:tenant (:tenant webhook)
-                          :team-id team-id
-                          :workflow-id workflow-id
-                          :inputs inputs
-                          :trigger {:type "webhook"
-                                    :webhook-id (str (:id webhook))
-                                    :webhook-name (:name webhook)
-                                    :delivery-id (str delivery-id)}
-                          :created-by (str auth/platform-user ":webhook")})
-      {:status 202 :body {:run-id (str run-id) :delivery-id (str delivery-id)} :run-id run-id}
-      (catch clojure.lang.ExceptionInfo e
-        (let [{:keys [status message]}
-              (ex-data e)]
-          (if (and (int? status) (< status 500))
-            (refusal status (or message "The run could not start") (or message (ex-message e)))
-            (do (log/warn e "Webhook run failed to start" (:id webhook))
-                (refusal 500 "The run could not start" (ex-message e))))))
-      (catch Exception e
-        (log/warn e "Webhook run failed to start" (:id webhook))
-        (refusal 500 "The run could not start" (ex-message e))))))
+    (start-run! run-id {:tenant (:tenant webhook)
+                        :team-id team-id
+                        :workflow-id workflow-id
+                        :inputs inputs
+                        :trigger {:type "webhook"
+                                  :webhook-id (str (:id webhook))
+                                  :webhook-name (:name webhook)
+                                  :delivery-id (str delivery-id)}
+                        :created-by (str auth/platform-user ":webhook")})
+    {:status 202 :body {:run-id (str run-id) :delivery-id (str delivery-id)} :run-id run-id}))
+
+(defn- start-failure
+  [webhook e]
+  (let [{:keys [status message]}
+        (ex-data e)]
+    (if (and (int? status) (< status 500))
+      (refusal status (or message "The run could not start") (or message (ex-message e)))
+      (do (log/warn e "Webhook run failed to start" (:id webhook))
+          (refusal 500 "The run could not start" (ex-message e))))))
+
+(defn- started
+  "Starts the run, or answers the one the request's idempotency key already
+   started: also when two requests with one key race and this one loses."
+  [ports webhook request inputs delivery-id]
+  (let [idempotent
+        (idempotency-key request)
+
+        run-id
+        (if idempotent
+          (run-id-of (:id webhook) idempotent)
+          (random-uuid))]
+    (cond
+      (and idempotent (> (count idempotent) max-idempotency-key))
+      (reply 422 {:detail (str "Idempotency-Key is longer than " max-idempotency-key " characters")})
+
+      :else
+      (or (when idempotent (existing ports webhook run-id delivery-id))
+          (try
+            (start ports webhook inputs delivery-id run-id)
+            (catch Exception e
+              (or (when idempotent (existing ports webhook run-id delivery-id))
+                  (start-failure webhook e))))))))
 
 (defn- refused
   "Why the caller may not use the webhook, nil when they may."
@@ -143,7 +212,7 @@
   (let [{:keys [inputs errors valid]}
         (evaluate webhook request)]
     (if valid
-      (started ports webhook inputs delivery-id)
+      (started ports webhook request inputs delivery-id)
       (assoc (reply 422 {:detail "The request doesn't map to valid inputs of the workflow"
                          :errors errors})
              :error (string/join "; " (map #(str (when (:field %) (str (:field %) ": ")) (:message %)) errors))))))
@@ -232,4 +301,31 @@
         (when-not (:unrecorded result)
           (record ports webhook request result delivery-id))
         (select-keys result [:status :body :headers])))
+    not-found))
+
+(defn run-status
+  "{:status :body :headers?} of a GET for a run this webhook started, for
+   request {:tenant :webhook-id :run-id :method :headers :query :source-ip}:
+   {:run-id :status :session-id :session-url :result}. Checked and rate
+   limited like a delivery, never recorded."
+  [{:keys [limits now-ms] :as ports} {:keys [tenant webhook-id run-id] :as request}]
+  (if-let [webhook
+           (known ports tenant webhook-id)]
+    (let [request
+          (full-request ports (assoc request :body (byte-array 0)))
+
+          denied
+          (refused ports webhook request)
+
+          {:keys [allowed retry-after]}
+          (limiter/take! limits
+                         (if denied [(:id webhook) (:source-ip request)] [(:id webhook) :status])
+                         (:rate-limit-per-minute webhook)
+                         (now-ms))]
+      (cond
+        (not allowed) (select-keys (too-many retry-after) [:status :body :headers])
+        denied (select-keys denied [:status :body])
+        :else (if-let [found (own-run ports webhook run-id)]
+                (reply 200 (run-view found))
+                not-found)))
     not-found))

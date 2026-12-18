@@ -46,6 +46,7 @@ The endpoint is on the public listener and is meant for machines: no login, no c
 | Answer | When |
 |---|---|
 | `202` `{"run-id": "…", "delivery-id": "…"}` | A run started. |
+| `200` `{"run-id": "…", "status": "…", "existing": true, …}` | The call's `Idempotency-Key` already started this run; nothing new started. |
 | `401` `{"detail": "Unauthorized"}` | Missing or wrong credentials. The reason is only in the delivery log. |
 | `403` `{"detail": "Forbidden"}` | The caller's address is outside the webhook's allowed addresses. |
 | `404` `{"detail": "Not found"}` | Unknown, deleted or disabled webhook, or a path under another tenant. These are indistinguishable. Not recorded as a delivery. |
@@ -55,6 +56,26 @@ The endpoint is on the public listener and is meant for machines: no login, no c
 | `500` `{"detail": "The request could not be processed"}` or `"The run could not start"` | The manager failed while handling the call. The delivery log says why. |
 
 If starting the run is refused for a reason the platform can state (for example the target workflow became invalid), the call is answered with that refusal's status and message.
+
+## Calling from a scheduler
+
+A webhook is also how your own scheduler starts work: a job that polls repositories for pull requests, a cron, a CI step. The platform does not need to know the scheduler; it only has to call the endpoint. Two things make that safe to repeat and easy to follow.
+
+**Start once.** Send an `Idempotency-Key` header (at most 200 characters) that names the thing the run is for, such as `acme/infrastructure#412` for a pull request, or with `@<commit>` added to review every new commit. The run's id is derived from the webhook and the key, so the same key always means the same run: the first call answers `202`, every later one `200` with the run as it is now and `"existing": true`. Retries, restarts and overlapping polls never start a second session.
+
+```bash
+curl -X POST "https://opencode.example.com/hooks/acme/<webhook-id>" \
+  -H "X-Hook-Token: $TOKEN" -H "Idempotency-Key: acme/infrastructure#412" \
+  -H "Content-Type: application/json" -d '{"pull_request": 412}'
+```
+
+**Follow the run.** `GET /hooks/<tenant>/<webhook-id>/runs/<run-id>` answers a run this webhook started, with the webhook's own authentication, source address check and rate limit:
+
+```json
+{ "run-id": "…", "status": "completed", "session-id": "…", "session-url": "https://opencode.example.com/acme/sessions/…", "result": { } }
+```
+
+`status` is the run's: `queued`, `preparing`, `running`, `awaiting-result`, `finalizing`, `following-ci` while it works, then `completed`, `failed` or `cancelled`; `session-id`, `session-url` and `result` appear once there is one. A run of another webhook answers `404`. With HMAC authentication, sign the empty body. These reads are not recorded as deliveries.
 
 ## What a call starts
 

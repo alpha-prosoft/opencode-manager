@@ -3,6 +3,7 @@
   (:require [manager-svc.client :as client]
             [manager-svc.platform.api :as platform]
             [manager-svc.runs.definitions :as definitions]
+            [manager-svc.runs.edd :as runs-edd]
             [manager-svc.runs.sandbox :as sandbox]
             [manager-svc.sessions.api :as sessions]))
 
@@ -57,3 +58,8 @@
   [system tenant since]
   (frequencies (map :created-by
                     (client/query (:settings system) {:query-id :list-people-runs-since :tenant tenant :since since}))))
+
+(defn run
+  "The run aggregate ({:id :tenant :status :session-id :result :trigger ...}), or nil."
+  [system run-id]
+  (runs-edd/run-state system run-id))

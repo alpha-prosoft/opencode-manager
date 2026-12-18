@@ -3,6 +3,8 @@
 
      POST|PUT|GET /hooks/<tenant>/<webhook-id>   the webhook itself, for
         machines: no cookies, no login; see manager-svc.webhooks.delivery
+     GET  /hooks/<tenant>/<webhook-id>/runs/<run-id>   a run the webhook
+        started, for the same caller: status, session and result
      PUT  /api/webhooks/<id>          create or change a webhook; a secret
         in the body (auth.secret) is sealed here, so edd only sees it sealed
      POST /api/webhooks/<id>/rotate   a new random secret, answered once
@@ -22,6 +24,8 @@
             [manager-svc.edge.http :as edge-http]
             [manager-svc.errors :as errors]
             [manager-svc.http :as http]
+            [manager-svc.runs.api :as runs]
+            [manager-svc.sessions.api :as sessions]
             [manager-svc.webhooks.delivery :as delivery]
             [manager-svc.webhooks.secrets :as secrets]
             [manager-svc.webhooks.verify :as verify]
@@ -41,6 +45,16 @@
 
 (def ^:private api-pattern
   (re-pattern (str "^/api/webhooks/(" uuid-pattern ")(/rotate|/test)?$")))
+
+(def ^:private hook-run-pattern
+  (re-pattern (str "^/hooks/([a-z0-9][a-z0-9-]{0,62})/(" uuid-pattern ")/runs/(" uuid-pattern ")/?$")))
+
+(defn hook-run-path
+  "{:tenant :webhook-id :run-id} of a run status path, or nil."
+  [path]
+  (when-let [[_ tenant webhook-id run-id]
+             (re-matches hook-run-pattern (str path))]
+    {:tenant tenant :webhook-id (parse-uuid webhook-id) :run-id (parse-uuid run-id)}))
 
 (defn hook-path
   "{:tenant :webhook-id} of a webhook's public path, or nil."
@@ -122,6 +136,12 @@
      :start-run! (fn [run-id attrs]
                    (client/command settings {:cmd-id :start-run :id run-id :attrs attrs})
                    (workers/kick!))
+     :run (fn [run-id]
+            (when-let [found
+                       (runs/run system run-id)]
+              (assoc found :session-url (some->> (:session-id found)
+                                                 (sessions/get-session system)
+                                                 (sessions/page-url system)))))
      :record! (fn [webhook-id record]
                 (client/command settings {:cmd-id :record-webhook-delivery :id webhook-id :attrs {:delivery record}}))
      :limits (:webhooks/limits system)
@@ -145,6 +165,22 @@
                                    :source-ip (verify/source-ip (trusted-proxies system (System/currentTimeMillis))
                                                                 remote-addr
                                                                 forwarded-for)}))]
+      (-> (edge-http/json status body)
+          (update :headers merge (:headers response) {"Cache-Control" "no-store"})))))
+
+(defn- hook-run-status
+  [system {:keys [method headers query path remote-addr forwarded-for]}]
+  (if-not (= :get method)
+    (edge-http/error 405 "Use GET")
+    (let [{:keys [status body] :as response}
+          (delivery/run-status (ports system)
+                               (merge (hook-run-path path)
+                                      {:method method
+                                       :headers headers
+                                       :query (or query {})
+                                       :source-ip (verify/source-ip (trusted-proxies system (System/currentTimeMillis))
+                                                                    remote-addr
+                                                                    forwarded-for)}))]
       (-> (edge-http/json status body)
           (update :headers merge (:headers response) {"Cache-Control" "no-store"})))))
 
@@ -325,7 +361,8 @@
     [(or action :save)]))
 
 (def routes
-  [{:method :any :prefix "/hooks/" :match #(hook-path (:path %)) :handler deliver-hook}
+  [{:method :any :prefix "/hooks/" :match #(hook-run-path (:path %)) :handler hook-run-status}
+   {:method :any :prefix "/hooks/" :match #(hook-path (:path %)) :handler deliver-hook}
    {:method :put :prefix "/api/webhooks/" :match #(= [:save] (action-of %)) :caller :person :handler save}
    {:method :post :prefix "/api/webhooks/" :match #(= [:rotate] (action-of %)) :caller :person :handler rotate}
    {:method :post :prefix "/api/webhooks/" :match #(= [:test] (action-of %)) :caller :person :handler test-send}])
