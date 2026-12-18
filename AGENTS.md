@@ -246,7 +246,13 @@ or changes another tenant's data.
 - Server (operator): `MANAGER_TENANTS` (JSON) or `MANAGER_TENANTS_FILE` (.json or .edn), a list of
   `{"name": "acme", "onboarding": "file:///repos/acme-onboarding"}`; the onboarding source is a location (git URL,
   https archive, absolute path, file:// directory) or a source map like a team repository
-  (`{"type": "git", "url", "branch", "credentials", "path"}`). Operators add tenants at runtime with
+  (`{"type": "git", "url", "branch", "credentials", "path"}`), or the entry carries the tenant's configuration
+  itself as `"config"` (never both). A team's `repository` is a source of type `git`, `url`, `path`, `parent` (a
+  folder of the tenant's onboarding source, default `teams/<id>/.platform`; for an inline tenant, of the tenants
+  file's directory) or `inline` (`team`, `definitions {kind {id spec}}`, `files {path text}`). The registry
+  writes inline content out as files (`sources/materialize!`) and gives a parent source its directory
+  (`registry/located-team`, never taken from the file), so everything after the fetch works on a directory
+  whatever the source. Operators add tenants at runtime with
   `:register-tenant`. `manager-svc.platform.tenants` validates the list at startup and reads the file again when it
   changes (`tenants/current`; an invalid file keeps the last good list). The `:config-reload` job
   (`manager-svc.platform.reload`) syncs tenants added to the file at once; removed ones are no longer known or

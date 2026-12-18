@@ -3,9 +3,11 @@
             [clojure.string :as string]
             [clojure.test :refer [deftest is testing]]
             [edd.test.fixture.dal :as mock]
+            [jsonista.core :as json]
             [manager-svc.platform.api :as api]
             [manager-svc.platform.fixtures :as f]
             [manager-svc.platform.registry :as registry]
+            [manager-svc.platform.sources :as sources]
             [manager-svc.platform.state :as state]
             [manager-svc.test-support :as support]))
 
@@ -1012,3 +1014,115 @@
            (string/includes? error "connection missing is not configured for the tenant"))
           (is
            (string/includes? error "MCP server nope is not configured for the tenant")))))))
+
+(deftest a-team-is-a-folder-of-its-tenants-onboarding-source
+  (mock/with-mock-dal
+    (let [roots
+          (support/temp-dir)
+
+          tenant-json
+          (assoc (f/tenant-json roots)
+                 :teams [{:id "team" :name "T" :repository {:type "parent"}}
+                         {:id "other" :name "O" :repository {:type "parent" :path "elsewhere"}}
+                         {:id "out" :name "X" :repository {:type "parent" :path "../team"}}])
+
+          _
+          (f/git-repo! (io/file roots "onboarding")
+                       {"tenant.json" tenant-json
+                        "teams/team/.platform/agents/a.json" f/agent-spec
+                        "elsewhere/agents/b.json" f/agent-spec})
+
+          _
+          (f/git-repo! (io/file roots "team") {".platform/agents/stolen.json" f/agent-spec})
+
+          {:keys [system]}
+          (f/system (f/settings roots))
+
+          summary
+          (api/sync! system)]
+      (is
+       (= ["a"]
+          (map :id (api/definitions system "acme" "team" :agents))))
+      (is
+       (= ["b"]
+          (map :id (api/definitions system "acme" "other" :agents))))
+      (is
+       (string/starts-with? (get-in summary ["acme" :teams "team" :commit]) "files:"))
+      (testing "a folder outside the onboarding source is refused"
+        (is
+         (= "../team is outside its parent source"
+            (get-in summary ["acme" :teams "out" :error])))))))
+
+(deftest one-file-configures-a-tenant-and-its-teams
+  (mock/with-mock-dal
+    (let [roots
+          (support/temp-dir)
+
+          file
+          (io/file roots "config" "tenants.json")
+
+          inline-team
+          {:id "team" :name "T"
+           :repository {:type "inline"
+                        :team {:budget {:max_running_sessions 3}}
+                        :definitions {:agents {:a {:description "Inline" :prompt_file "prompts/a.md"}}
+                                      :harnesses {:h f/harness}
+                                      :workflows {:w workflow}}
+                        :files {"prompts/a.md" "Be brief."}}}
+
+          _
+          (f/write-files! (io/file roots "config")
+                          {"tenants.json" [{:name "acme"
+                                            :config (assoc (f/tenant-json roots)
+                                                           :teams [inline-team
+                                                                   {:id "beside" :name "B" :repository {:type "parent"}}])}]
+                           "teams/beside/.platform/agents/b.json" f/agent-spec})
+
+          {:keys [system]}
+          (f/system (f/settings roots :tenants nil :tenants-file (.getPath file)))
+
+          summary
+          (api/sync! system)]
+      (is
+       (= []
+          (get-in summary ["acme" :teams "team" :invalid])))
+      (is
+       (= 3
+          (get-in summary ["acme" :teams "team" :definitions])))
+      (is
+       (= 3
+          (get-in (api/team system "acme" "team") [:budget :max-running-sessions])))
+      (is
+       (= "Be brief."
+          (api/read-team-file system "acme" "team" "prompts/a.md")))
+      (is
+       (= ["b"]
+          (map :id (api/definitions system "acme" "beside" :agents))))
+      (testing "a change of the file is a new version"
+        (let [before
+              (get-in summary ["acme" :teams "team" :commit])]
+          (is
+           (string/starts-with? before "files:"))))
+      (testing "an inline file can't be written outside the source"
+        (is
+         (thrown-with-msg? clojure.lang.ExceptionInfo #"outside the source"
+                           (sources/materialize!
+                            (io/file roots "data" "x")
+                            {"../../escape.txt" "no"})))))))
+
+(deftest a-parent-source-needs-something-to-be-a-folder-of
+  (mock/with-mock-dal
+    (let [roots
+          (support/temp-dir)
+
+          inline-tenant
+          (json/write-value-as-string
+           [{:name "acme" :config (assoc (f/tenant-json roots) :teams [{:id "team" :name "T" :repository {:type "parent"}}])}])
+
+          {:keys [system]}
+          (f/system (f/settings roots :tenants inline-tenant))
+
+          summary
+          (api/sync! system)]
+      (is
+       (string/includes? (get-in summary ["acme" :teams "team" :error]) "MANAGER_TENANTS_FILE")))))

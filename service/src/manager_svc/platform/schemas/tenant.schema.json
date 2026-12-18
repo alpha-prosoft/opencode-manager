@@ -512,7 +512,9 @@
             "mapping": {
               "git": "#/$defs/GitSource",
               "path": "#/$defs/PathSource",
-              "url": "#/$defs/ArchiveSource"
+              "url": "#/$defs/ArchiveSource",
+              "inline": "#/$defs/InlineSource",
+              "parent": "#/$defs/ParentSource"
             },
             "propertyName": "type"
           },
@@ -525,6 +527,12 @@
             },
             {
               "$ref": "#/$defs/PathSource"
+            },
+            {
+              "$ref": "#/$defs/InlineSource"
+            },
+            {
+              "$ref": "#/$defs/ParentSource"
             }
           ],
           "title": "Repository"
@@ -594,6 +602,87 @@
       },
       "title": "TeamNotifications",
       "type": "object"
+    },
+    "InlineSource": {
+      "additionalProperties": false,
+      "title": "InlineSource",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "description": "The team's configuration written right here instead of in a repository",
+      "properties": {
+        "type": {
+          "const": "inline",
+          "title": "Type",
+          "type": "string"
+        },
+        "team": {
+          "type": "object",
+          "title": "Team",
+          "description": "The team's configuration, as .platform/team.json holds it"
+        },
+        "definitions": {
+          "type": "object",
+          "title": "Definitions",
+          "description": "{\"agents\": {\"<id>\": {...}}, \"harnesses\": {...}, \"workflows\": {...}}: each definition as its file would hold it",
+          "properties": {
+            "agents": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            },
+            "harnesses": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            },
+            "workflows": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "object"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "files": {
+          "type": "object",
+          "title": "Files",
+          "description": "Text files the definitions name (prompts, guidelines), by path relative to the definitions",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "path": {
+          "default": ".platform",
+          "title": "Path",
+          "type": "string"
+        }
+      }
+    },
+    "ParentSource": {
+      "additionalProperties": false,
+      "title": "ParentSource",
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "description": "A folder of the tenant's onboarding source (for a tenant written in the tenants file: a folder beside that file)",
+      "properties": {
+        "type": {
+          "const": "parent",
+          "title": "Type",
+          "type": "string"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string",
+          "description": "Folder with the definitions, relative to the onboarding source; default teams/<team id>/.platform"
+        }
+      }
     }
   },
   "additionalProperties": false,

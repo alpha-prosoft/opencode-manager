@@ -114,10 +114,12 @@
   (vec (sort (set (keep #(:credential (spec/mcp-server-of _platform %)) (:mcp harness))))))
 
 (defn source-root
-  "Directory a source is checked out to (path sources are used in place)."
+  "Directory a source is checked out to (path sources and folders of a
+   parent source are used in place)."
   [settings key source]
-  (if (= :path (:type source))
-    (.toFile (paths/resolved (:location source)))
+  (case (:type source)
+    :path (.toFile (paths/resolved (:location source)))
+    :parent (io/file (str (:root source)))
     (io/file (:repos-dir settings) key)))
 
 (defn onboarding-key
@@ -489,6 +491,36 @@
     (or (secret secret-name)
         (throw (sources/source-error (str "Platform secret " secret-name " is not configured"))))))
 
+(defn- parent-root!
+  [source]
+  (or (:root source)
+      (throw (sources/source-error "a parent source needs a source to be a folder of: the tenant's onboarding source, or the tenants file (MANAGER_TENANTS_FILE) for a tenant written inline"))))
+
+(defn- inline-config-file
+  [settings source]
+  (if (:config source)
+    (:tenant-file settings)
+    (:team-config-file settings)))
+
+(defn- parent-of-teams
+  "The directory a tenant's parent team sources are folders of: its
+   onboarding source, or for an inline tenant the tenants file's directory."
+  [settings {:keys [name source]}]
+  (if (= :inline (:type source))
+    (:root source)
+    (str (io/file (source-root settings (onboarding-key name) source) (str (:path source))))))
+
+(defn located-team
+  "A team entry whose parent source knows its directory and folder."
+  [settings tenant entry]
+  (if (= :parent (get-in entry [:repository :type]))
+    (update entry :repository
+            (fn [repository]
+              (assoc repository
+                     :root (parent-of-teams settings tenant)
+                     :path (or (:path repository) (str "teams/" (:id entry) "/.platform")))))
+    (update entry :repository dissoc :root)))
+
 (defn fetch-source
   "Fetches a source into the repos directory under key (path sources are
    only fingerprinted) with token; returns its commit id."
@@ -500,6 +532,8 @@
         (io/file (:repos-dir settings) key)]
     (case (:type source)
       :path (sources/fingerprint (sources/local-directory (:location source) roots))
+      :parent (sources/fingerprint (sources/folder (parent-root! source) (:path source)))
+      :inline (sources/materialize! target (sources/inline-files source (inline-config-file settings source)))
       :url (sources/fetch-archive (:url source) target token)
       (git/checkout {:url (:url source)
                      :branch (:branch source)
@@ -529,7 +563,7 @@
 (defn- fetch-onboarding
   "The onboarding token has no host check: no tenant spec declares its
    hosts before the onboarding repository is read."
-  [{:keys [settings secret]} {:keys [name source]}]
+  [{:keys [settings secret]} {:keys [name source] :as tenant}]
   (let [token
         (when-let [secret-name (:credentials source)]
           (secret secret-name))
@@ -553,7 +587,7 @@
     (if (seq errors)
       {:error (str (:tenant-file settings) ": " (string/join "; " errors))}
       {:commit commit
-       :spec value})))
+       :spec (update value :teams (partial mapv #(located-team settings tenant %)))})))
 
 (defn team-entry
   "A team as the platform uses it: its tenant.json entry with its tenant and

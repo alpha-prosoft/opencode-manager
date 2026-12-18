@@ -58,7 +58,7 @@ A key verifies only tokens of its own algorithm; a token whose header names anot
 
 | Setting | Default | Meaning | Helm |
 |---|---|---|---|
-| `MANAGER_TENANTS` | — | The tenants as JSON: `[{"name": "acme", "onboarding": "<location or source object>"}]`. An invalid list stops the manager at start. | `tenants` |
+| `MANAGER_TENANTS` | — | The tenants as JSON: `[{"name": "acme", "onboarding": "<location or source object>"}]`, or with `"config": {…}` instead of `onboarding` for a [tenant written right there](tenant-json.md#a-tenant-in-the-tenants-file). An invalid list stops the manager at start. | `tenants` |
 | `MANAGER_TENANTS_FILE` | — | A `.json` or `.edn` file with the same list. Read again when it changes; an invalid file keeps the last good list. | `tenantsFile.configMap` |
 | `MANAGER_TENANT_FILE` | `tenant.json` | The name of the tenant file at the root of an onboarding repository. | — |
 | `MANAGER_TEAM_CONFIG_FILE` | `team.json` | The name of the team file in a team's definitions directory. | — |

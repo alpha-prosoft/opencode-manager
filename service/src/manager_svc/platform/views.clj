@@ -101,7 +101,7 @@
 
 (defn- source-label
   [{:keys [type url location]}]
-  (str (name (or type :git)) " " (or url location)))
+  (string/trim (str (name (or type :git)) " " (or url location))))
 
 (defn list-tenants
   "Every tenant and its sync state, for operators."

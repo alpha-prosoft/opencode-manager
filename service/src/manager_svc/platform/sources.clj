@@ -1,7 +1,9 @@
 (ns manager-svc.platform.sources
-  "Non-git team sources: local directories and downloaded archives."
+  "Non-git team sources: local directories, downloaded archives and
+   content written inline."
   (:require [clojure.java.io :as io]
             [clojure.string :as string]
+            [jsonista.core :as json]
             [manager-svc.git :as git]
             [manager-svc.http :as http]
             [manager-svc.paths :as paths])
@@ -228,3 +230,65 @@
     (Files/move (.toPath ^File root) (.toPath target-file) (make-array java.nio.file.CopyOption 0))
     (paths/delete-tree! staging)
     (str "sha256:" (hex digest 12))))
+
+(defn- key-text
+  [k]
+  (if (keyword? k)
+    (subs (str k) 1)
+    (str k)))
+
+(defn inline-files
+  "{relative-path text} of an inline source: its configuration as
+   config-file, its definitions as <kind>/<id>.json and its text files, all
+   under the source's path."
+  [{:keys [config team definitions files path]} config-file]
+  (let [json-text
+        #(json/write-value-as-string % (json/object-mapper {:pretty true}))
+
+        under
+        #(str (io/file (str path) (str %)))]
+    (when-not (and (or (nil? definitions) (map? definitions))
+                   (every? map? (vals definitions))
+                   (or (nil? files) (and (map? files) (every? string? (vals files)))))
+      (throw (source-error "inline source: definitions should be {kind: {id: definition}} and files {path: text}")))
+    (into (sorted-map)
+          (concat
+           (when-let [content (or config team)]
+             [[(under config-file) (json-text content)]])
+           (for [[kind by-id] definitions
+                 [id definition] by-id]
+             [(under (str (key-text kind) "/" (key-text id) ".json")) (json-text definition)])
+           (for [[file text] files]
+             [(under (key-text file)) text])))))
+
+(defn materialize!
+  "Writes the files of an inline source as the whole content of target;
+   returns their fingerprint. A file outside target is refused."
+  [target files]
+  (let [root
+        (paths/resolved target)]
+    (doseq [relative (keys files)]
+      (when-not (.startsWith (.normalize (.resolve root (str relative))) root)
+        (throw (source-error (str "inline source: " relative " is outside the source")))))
+    (paths/delete-tree! target)
+    (doseq [[relative text] files]
+      (let [file
+            (io/file (str root) (str relative))]
+        (io/make-parents file)
+        (spit file text)))
+    (.mkdirs (io/file target))
+    (fingerprint target)))
+
+(defn folder
+  "The directory relative inside root, which must hold it."
+  [root relative]
+  (let [base
+        (paths/resolved root)
+
+        path
+        (paths/resolved (io/file (str base) (str relative)))]
+    (when-not (.startsWith path base)
+      (throw (source-error (str relative " is outside its parent source"))))
+    (when-not (Files/isDirectory path (make-array LinkOption 0))
+      (throw (source-error (str relative " is not a folder of its parent source"))))
+    (.toFile path)))

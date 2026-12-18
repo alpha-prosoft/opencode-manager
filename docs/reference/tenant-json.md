@@ -193,7 +193,14 @@ A team removed from the list disappears from the platform; its history stays.
 
 ## Sources
 
-A team's `repository` is one of three source types. A tenant's onboarding source in the server configuration can be any of them too.
+A team's `repository` is one of five source types. A tenant's onboarding source in the server configuration can be `git`, `url` or `path`, or the tenant's configuration can be written in the tenants file itself. Mix them freely: one repository per team, one repository for a tenant and all its teams, or a single file that configures everything.
+
+| You want | Tenant | Teams |
+|---|---|---|
+| A repository per team | `onboarding`: `git` | `git` |
+| One repository for the tenant and its teams | `onboarding`: `git` | `parent` |
+| A folder of files, no Git | `onboarding`: `path` | `parent` or `path` |
+| One file | `config` in the tenants file | `inline`, or `parent` for folders beside the file |
 
 ### git (default)
 
@@ -232,6 +239,61 @@ A team's `repository` is one of three source types. A tenant's onboarding source
 ```
 
 Plain `http://` Git URLs are refused unless the operator lists their host in `MANAGER_HTTP_GIT_HOSTS`.
+
+### parent
+
+A folder of the source the team is named in: the tenant's onboarding source, or, for a tenant written in the tenants file, the directory of that file. Its version is a fingerprint of the folder's files.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `type` | `parent` | required | |
+| `path` | string | `teams/<team id>/.platform` | The folder with the definitions, relative to the parent source. It can't lead out of it. |
+
+```json
+{ "type": "parent" }
+```
+
+### inline
+
+The team's configuration written in `tenant.json` itself.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `type` | `inline` | required | |
+| `team` | object | `{}` | What [`.platform/team.json`](team-json.md) would hold. |
+| `definitions` | object | `{}` | `agents`, `harnesses` and `workflows`, each an object of id → definition, as the [definition files](definitions.md) would hold them. |
+| `files` | object | `{}` | Text files the definitions name (`prompt_file`, `guidelines_file`), by path relative to the definitions. |
+
+```json
+{
+  "type": "inline",
+  "team": { "budget": { "max_running_sessions": 3 } },
+  "definitions": {
+    "agents": { "reviewer": { "description": "Careful reviewer", "prompt_file": "prompts/reviewer.md" } }
+  },
+  "files": { "prompts/reviewer.md": "Report only verified issues." }
+}
+```
+
+The sync writes inline content out as files and validates those exactly like a repository's, so the same errors are reported for it.
+
+### A tenant in the tenants file
+
+An entry of `MANAGER_TENANTS` or `MANAGER_TENANTS_FILE` names an `onboarding` source or carries the tenant's configuration as `config` (everything this page describes), never both:
+
+```json
+[
+  {
+    "name": "acme",
+    "config": {
+      "llm_connections": [],
+      "teams": [ { "id": "demo", "name": "Demo team", "repository": { "type": "parent" } } ]
+    }
+  }
+]
+```
+
+With `MANAGER_TENANTS_FILE=/config/tenants.json` the team's definitions above are read from `/config/teams/demo/.platform`. A `parent` team of an inline tenant needs the file: `MANAGER_TENANTS` alone has no directory. The file is read again when it changes, so editing it is a new version of the tenant.
 
 ## Checks across fields
 

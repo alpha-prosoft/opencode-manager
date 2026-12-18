@@ -8,8 +8,10 @@
    absolute path or a file:// directory) or a source map like a team's
    repository ({\"type\": \"git\", \"url\": ..., \"branch\": ...,
    \"credentials\": ...}); its tenant.json is at its root unless the source
-   names a path. Operators register more tenants at runtime
-   (:register-tenant).
+   names a path. Instead of an onboarding source an entry may carry the
+   tenant's configuration itself ({\"name\": \"acme\", \"config\": {...}}),
+   so one file can configure everything. Operators register more tenants at
+   runtime (:register-tenant).
 
    The file is read again when it changes (checked every
    MANAGER_CONFIG_RELOAD_SECONDS) or an operator asks (reload!). A file
@@ -71,11 +73,21 @@
     [(str "name " tenant-name " names a page of the UI (/" tenant-name "); choose another name. Reserved: "
           (string/join ", " (sort spec/reserved-tenant-names)))]))
 
+(defn- inline-source
+  [config]
+  (if (map? config)
+    (spec/decode spec/team-source {:type "inline" :path "." :config config})
+    {:value nil :errors ["config: should be the tenant's configuration, as tenant.json holds it"]}))
+
 (defn tenant
-  "{:value {:name :source} :errors [...]} of one tenant entry."
-  [{:keys [name onboarding]}]
+  "{:value {:name :source} :errors [...]} of one tenant entry: its
+   onboarding source, or its configuration written right there (:config)."
+  [{:keys [name onboarding config]}]
   (let [{source-value :value source-errors :errors}
-        (source onboarding)
+        (cond
+          (and onboarding config) {:value nil :errors ["set either onboarding or config, not both"]}
+          config (inline-source config)
+          :else (source onboarding))
 
         errors
         (vec (concat (name-errors name) source-errors))]
@@ -98,6 +110,14 @@
     :else
     []))
 
+(defn- beside-file
+  "An inline tenant of a tenants file remembers the file's directory: what
+   its teams' parent sources are folders of."
+  [{:keys [tenants-file]} tenant]
+  (if (and (= :inline (get-in tenant [:source :type])) (not (string/blank? tenants-file)))
+    (assoc-in tenant [:source :root] (str (.getParent (.getAbsoluteFile (io/file tenants-file)))))
+    tenant))
+
 (defn configured
   "[{:name :source}] of the operator's configuration. Throws with every
    problem when an entry is invalid or a name repeats."
@@ -119,7 +139,7 @@
     (when (seq errors)
       (throw (ex-info (str "Invalid tenants (MANAGER_TENANTS, MANAGER_TENANTS_FILE): " (string/join "; " errors))
                       {:errors errors})))
-    (mapv (comp :value second) results)))
+    (mapv (comp (partial beside-file settings) :value second) results)))
 
 (defn- tenants-cell
   [{:keys [tenants tenants-file config-reload-seconds] :as settings}]

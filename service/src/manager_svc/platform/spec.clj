@@ -177,6 +177,30 @@
    [:location string?]
    (defaulted :path ".platform" string?)))
 
+(def inline-source
+  "The content itself, written where the source is named: a tenant's
+   tenant.json (:config, in the tenants file) or a team's team.json (:team),
+   definitions ({kind {id definition}}) and text files ({relative-path
+   text}: prompts, guidelines). Kept as written; the sync writes it out as
+   files and validates those like any other source's."
+  (closed
+   [:type (enum :inline)]
+   (optional :config :any)
+   (optional :team :any)
+   (optional :definitions :any)
+   (optional :files :any)
+   (optional :root string?)
+   (defaulted :path ".platform" string?)))
+
+(def parent-source
+  "A folder of the source this one is named in: a team's definitions inside
+   its tenant's onboarding source (default teams/<team>/.platform), or, for
+   a tenant written inline in the tenants file, beside that file."
+  (closed
+   [:type (enum :parent)]
+   (optional :root string?)
+   (optional :path string?)))
+
 (defn- dispatch-type
   [default]
   (fn [value]
@@ -187,7 +211,9 @@
   [:multi {:dispatch (dispatch-type "git")}
    [:git git-source]
    [:url archive-source]
-   [:path path-source]])
+   [:path path-source]
+   [:inline inline-source]
+   [:parent parent-source]])
 
 (def non-negative
   [:and number? [:>= 0]])
