@@ -334,6 +334,19 @@ credentials). It applies to people whose claims name the team (`roles/claimed-te
 `:get-my-credentials` lists as `:missing-required`: never to the platform or a tenant admin who isn't the team's
 member; running sessions are left alone.
 
+**Spaces** (`team.json` `spaces [{id name description harness visibility}]`, a workflow's `"space"`): a shared
+OpenCode server of a team. Its session is a team session with the id `executor/space-session-id` tenant, team
+and space and the label `:space`; the first run that needs it creates it (`executor/prepare-in-space!`,
+`sandbox/space-sandbox`: the space's harness, the agents of every workflow naming the space, the result tools,
+no `:run-id`). A run in a space prepares its files in `runs/<run id>` of that session's workspace and talks to
+OpenCode with `{:url :directory}` as base URL (`manager-svc.opencode` adds `?directory=`), so its conversation
+lives in its own folder; it finds its conversation again by title (`executor/space-conversation-title`)
+instead of session labels, prompts with its workflow's agent, and is never the reason the session stops. The
+result tools on such a server take `run` (`tools/naming-the-run`; `submit!` accepts only a run whose session
+this is). The registry refuses a workflow whose space the team doesn't have or whose harness isn't the
+space's (`registry/check-space`). LLM usage of a space is recorded per session, without a run. Not there yet:
+tenant-level spaces, a named host, rebuilding the sandbox when its configuration changes.
+
 **Sessions** always belong to a team (`:tenant`, `:team-id`). Visibility is `:private` (owner), `:team` or
 `:tenant` (everyone in the tenant). Sessions started by webhooks, the automation API or `:start-team-session` are owned by
 the platform and work with team credentials, so only the team's members (and tenant admins) may work in them;

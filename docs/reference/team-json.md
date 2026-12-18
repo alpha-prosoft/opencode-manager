@@ -19,6 +19,7 @@ A team can only choose from what the tenant's `tenant.json` offers and grants it
 | `llm_connections` | list of [connection choices](#llm_connections) | every connection the tenant grants the team | The tenant's LLM connections, and models, the team uses. An empty list means none. |
 | `mcp_servers` | list of MCP server ids | every server the tenant grants the team | The tenant's MCP servers the team uses. An empty list means none. |
 | `projects` | list of [projects](#projects) | `[]` | Source repositories and CI jobs the team works on. |
+| `spaces` | list of [spaces](#spaces) | `[]` | Shared OpenCode servers that several runs work on. |
 | `required_credentials` | list of credential ids | `[]` | Credentials each member must add their own value of. |
 
 ```json
@@ -110,6 +111,36 @@ A project is a source repository with its CI job. Workflows refer to it with `"p
 | `mcp_server` | MCP server id | required | The tenant's MCP server of the CI system. |
 | `jobs` | list of strings | `[]` | The project's jobs. |
 | `job` | string | none | The job that builds the project's changes. Implementation workflows of the project follow it. With `{pr}` in the name it is a job per pull request; without, a shared job. |
+
+## spaces
+
+By default every run gets a sandbox of its own: one container, one OpenCode server, one host. A space is one shared OpenCode server instead. Every run of a workflow that names the space works on it, in its own conversation and its own folder (`/session/workspace/runs/<run id>`), so a team's reviews sit side by side on one server and anyone working there can look from one into another.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | identifier | required | What workflows name: `"space": "code-review"`. |
+| `name` | string | the id | The name of the space's session. |
+| `description` | string | `""` | Shown with the session. |
+| `harness` | harness id | required | The team's harness the server is built from: image, model, network, permissions, MCP servers. |
+| `visibility` | `team` or `tenant` | `team` | Who sees the space. Whoever sees it sees every conversation in it. |
+
+```json
+"spaces": [
+  { "id": "code-review", "name": "Code review", "harness": "read-only" }
+]
+```
+
+How a space behaves:
+
+- It is a team session. The platform owns it and it works with the team's and the tenant's credential values, never a person's, whoever started the run.
+- The first run that needs it creates and starts it. It stops when idle, like any session, and the next run starts it again. It is one running session of the team, however many runs work in it.
+- Its address stays the same: the session's id is derived from the tenant, the team and the space.
+- Its configuration holds the agent of every workflow that names the space; each run's conversation is answered by its own workflow's agent.
+- The server can't tell from a call which run a result belongs to, so the agent is told its run's id and passes it when it submits the result.
+- Token usage is recorded for the space's session as a whole, not per run.
+- The space's configuration is written when its session is created. After changing its harness or the agents of its workflows, delete the space's session; the next run creates it anew.
+
+Use no space when runs must not see each other: then every run has its own sandbox.
 
 ## required_credentials
 

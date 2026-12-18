@@ -87,6 +87,7 @@ The harness is turned into an OpenCode configuration that is mounted read-only i
 | `agent` | agent id | required | An agent of the team. |
 | `harness` | harness id | required | A harness of the team. |
 | `project` | project id | none | A project of the team's `team.json`. It fills in what the options leave out. |
+| `space` | space id | none | A [space](team-json.md#spaces) of the team's `team.json`: runs work on its shared server instead of a sandbox of their own. The workflow's `harness` must be the space's. |
 | `trigger` | [trigger](#triggers) | `{"type": "manual"}` | Who starts the workflow. |
 | `options` | object | `{}` | The activity's options; see [Activities](#activities). |
 | `visibility` | `team` or `tenant` | `team` | What **Shared with** is preset to when someone starts the workflow: the team, or everyone in the tenant. People can change it in the start dialog; interactive workspaces start with **Only me**. |
