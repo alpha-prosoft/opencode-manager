@@ -302,6 +302,15 @@
   [:and :keyword [:fn {:error/message "should be an uppercase secret name"}
                   #(re-matches names/secret-name-pattern (name %))]])
 
+(def api-client
+  "A system that starts work through /api/v1 with a bearer token: the
+   tenant secret named here."
+  (closed
+   [:id identifier]
+   (defaulted :name "" string?)
+   [:secret secret-name]
+   (defaulted :teams "*" team-scope)))
+
 (def tenant-spec
   (closed
    (defaulted :version 1 [:= 1])
@@ -310,6 +319,7 @@
    (defaulted :secret-hosts {} [:map-of secret-key [:vector string?]])
    (defaulted :credentials [] [:vector credential-spec])
    (defaulted :mcp-servers [] [:vector mcp-server])
+   (defaulted :api-clients [] [:vector api-client])
    (defaulted :teams [] [:vector team-entry])))
 
 (def team-llm-connection
@@ -520,7 +530,8 @@
         (for [[label ids] [["team" (map :id (:teams platform))]
                            ["llm connection" (map :id (:llm-connections platform))]
                            ["credential" (map :id (:credentials platform))]
-                           ["MCP server" (map :id (:mcp-servers platform))]]
+                           ["MCP server" (map :id (:mcp-servers platform))]
+                           ["API client" (map :id (:api-clients platform))]]
               :let [repeated (duplicates ids)]
               :when (seq repeated)]
           (str "duplicate " label " ids: " (vec repeated)))

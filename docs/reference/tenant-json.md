@@ -17,6 +17,7 @@ This page is for tenant admins. It lists every field of `tenant.json`, the file 
 | `credentials` | list of [credentials](#credentials) | `[]` | Credentials people and admins fill in. |
 | `mcp_servers` | list of [MCP servers](#mcp_servers) | `[]` | Tool servers run behind the platform's gateway. |
 | `secret_hosts` | object: secret name → list of hosts | `{}` | For each secret, the hosts it may be sent to in Git checkouts. |
+| `api_clients` | list of [API clients](#api_clients) | `[]` | Systems that start work through the [automation API](api.md). |
 | `teams` | list of [teams](#teams) | `[]` | The tenant's teams and their repositories. |
 
 A minimal valid file:
@@ -159,6 +160,17 @@ MCP servers that only speak stdio can be wrapped as an HTTP service.
 ```
 
 A secret used for a Git checkout is sent only to the hosts listed for it here and, if it is also declared under `credentials`, in that credential's `hosts`, whatever a team repository asks for. Use `secret_hosts` for secrets that are not declared as credentials.
+
+## api_clients
+
+A system that starts runs through the [automation API](api.md) with a bearer token.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | [identifier](#identifiers) | required | Names the client; runs it starts remember it. |
+| `name` | string | `""` | Shown in the UI. |
+| `secret` | secret name | required | The tenant secret holding the client's token. |
+| `teams` | `"*"` or list of team ids | `"*"` | The teams the client may start work in. |
 
 ## teams
 

@@ -87,5 +87,6 @@ nav:
       - Workflows, agents and harnesses: reference/definitions.md
       - Credentials: reference/credentials.md
       - Webhooks: reference/webhooks.md
+      - Automation API: reference/api.md
       - Security model: reference/security.md
       - Troubleshooting: reference/troubleshooting.md

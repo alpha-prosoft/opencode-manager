@@ -683,6 +683,51 @@
           "description": "Folder with the definitions, relative to the onboarding source; default teams/<team id>/.platform"
         }
       }
+    },
+    "ApiClient": {
+      "additionalProperties": false,
+      "title": "ApiClient",
+      "type": "object",
+      "required": [
+        "id",
+        "secret"
+      ],
+      "description": "A system that starts work through /api/v1 with a bearer token",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "secret": {
+          "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+          "title": "Secret",
+          "type": "string",
+          "description": "Tenant secret holding the client's bearer token"
+        },
+        "teams": {
+          "anyOf": [
+            {
+              "const": "*",
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "*",
+          "title": "Teams",
+          "description": "Teams the client may start work in"
+        }
+      }
     }
   },
   "additionalProperties": false,
@@ -746,6 +791,14 @@
       },
       "title": "Mcp Servers",
       "type": "array"
+    },
+    "api_clients": {
+      "items": {
+        "$ref": "#/$defs/ApiClient"
+      },
+      "title": "Api Clients",
+      "type": "array",
+      "description": "Systems that start work through the API (schedulers, CI)"
     },
     "teams": {
       "default": [],

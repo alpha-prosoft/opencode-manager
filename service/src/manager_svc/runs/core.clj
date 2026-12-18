@@ -1,6 +1,7 @@
 (ns manager-svc.runs.core
   "Domain entry point, see manager-svc.system for the contract."
-  (:require [manager-svc.runs.executor :as executor]
+  (:require [manager-svc.runs.automation :as automation]
+            [manager-svc.runs.executor :as executor]
             [manager-svc.runs.queries :as queries]
             [manager-svc.runs.run :as run]
             [manager-svc.runs.tools :as tools]
@@ -30,7 +31,7 @@
   {:runs/executor (Executors/newFixedThreadPool executor-threads (daemon-threads))})
 
 (def routes
-  [])
+  automation/routes)
 
 (def sandbox-routes
   tools/routes)
