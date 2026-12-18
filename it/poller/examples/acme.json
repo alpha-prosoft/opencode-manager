@@ -1,0 +1,5 @@
+{
+  "manager": { "url": "http://manager-public:8000", "tenant": "acme", "token_env": "POLLER_TOKEN" },
+  "repositories": [],
+  "schedules": []
+}

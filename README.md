@@ -115,6 +115,7 @@ local use only (`MANAGER_AUTH_MODE=login`); each person's claims come from
 | <http://localhost:8080> | Platform UI and API |
 | `http://<session>.localhost:8080` | OpenCode sessions (browsers resolve `*.localhost` to your machine) |
 | <http://localhost:9090> | Traefik dashboard (local only) |
+| <http://localhost:8233> | Temporal's UI: the schedules and workflows of the reference poller (`it/poller`) |
 | <http://keycloak.localhost:8180> | Keycloak, with `make dev-full` (admin console `admin` / `admin`; users' passwords are their usernames) |
 | <http://gerrit.localhost:8080>, <http://jenkins.localhost:8080> | Gerrit and Jenkins, with `make dev-full` |
 
@@ -143,6 +144,7 @@ compose.yml  the product alone: manager, postgres, Traefik
 it/          everything for development, tests and guides: compose overlays (example tenants, Keycloak, Gerrit and
              Jenkins, the documentation stack), examples/ (tenants acme and globex, dev users, the demo service),
              deploy/ (their setup), images/ (the mock whoami MCP server, the scripted LLM), scripts/ (seed, wait, soak)
+             poller/ (the reference scheduler: a Temporal worker that starts reviews through the automation API)
 ```
 
 | `make` target | What it does |

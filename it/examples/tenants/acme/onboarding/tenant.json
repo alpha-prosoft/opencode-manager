@@ -245,6 +245,14 @@
       "github.com"
     ]
   },
+  "api_clients": [
+    {
+      "id": "poller",
+      "name": "Temporal poller",
+      "secret": "POLLER_TOKEN",
+      "teams": "*"
+    }
+  ],
   "teams": [
     {
       "id": "demo",

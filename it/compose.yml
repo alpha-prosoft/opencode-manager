@@ -19,6 +19,8 @@ services:
       PLATFORM_SECRET_WHOAMI_TOKEN: whoami-operator
       PLATFORM_SECRET_WHOAMI_ACCOUNT: whoami-operator-secret
       PLATFORM_SECRET_WHOAMI_ACCOUNT_USERNAME: whoami-operator
+      # The bearer token of acme's API client "poller" (tenant.json api_clients): local development only.
+      PLATFORM_SECRET_POLLER_TOKEN: ${POLLER_TOKEN:-local-poller-token}
     volumes:
       - ./it/examples/dev-users.json:/config/dev-users.json:ro
       - ./local/repos:/repos:ro
@@ -47,3 +49,34 @@ services:
     read_only: true
     networks: [opencode-net]
     restart: unless-stopped
+
+  # A customer's scheduler, the way the platform expects one: Temporal (its development server, with its UI at
+  # http://localhost:8233) and the reference poller (it/poller), which starts runs through the manager's
+  # automation API as acme's API client. What it watches is it/poller/examples/acme.json.
+  temporal:
+    image: temporalio/temporal:1.10.0
+    command: ["server", "start-dev", "--ip", "0.0.0.0", "--db-filename", "/data/temporal.db"]
+    user: "0"
+    ports:
+      - "127.0.0.1:8233:8233"
+    volumes:
+      - temporal-data:/data
+    networks: [opencode-net]
+    restart: unless-stopped
+
+  poller:
+    image: opencode-platform/poller:dev
+    build: ./it/poller
+    read_only: true
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      POLLER_CONFIG: /config/poller.json
+      POLLER_TOKEN: ${POLLER_TOKEN:-local-poller-token}
+    volumes:
+      - ${POLLER_CONFIG_FILE:-./it/poller/examples/acme.json}:/config/poller.json:ro
+    networks: [opencode-net]
+    depends_on: [temporal, manager]
+    restart: unless-stopped
+
+volumes:
+  temporal-data:
