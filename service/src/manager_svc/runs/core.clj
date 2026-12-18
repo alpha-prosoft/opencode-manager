@@ -4,8 +4,7 @@
             [manager-svc.runs.executor :as executor]
             [manager-svc.runs.queries :as queries]
             [manager-svc.runs.run :as run]
-            [manager-svc.runs.tools :as tools]
-            [manager-svc.runs.triggers :as triggers])
+            [manager-svc.runs.tools :as tools])
   (:import [java.util.concurrent Executors ThreadFactory]))
 
 (def executor-threads
@@ -16,8 +15,7 @@
   [ctx]
   (-> ctx
       (run/register)
-      (queries/register)
-      (triggers/register)))
+      (queries/register)))
 
 (defn- daemon-threads
   []
@@ -45,12 +43,4 @@
     :interval-seconds 10
     :initial-delay-seconds 5
     :reactive true
-    :run executor/execute!}
-   {:id :pull-request-triggers
-    :interval-seconds 60
-    :initial-delay-seconds 20
-    :run #(triggers/run-due! % #{"pull_request"})}
-   {:id :run-schedules
-    :interval-seconds 60
-    :initial-delay-seconds 30
-    :run #(triggers/run-due! % #{"schedule"})}])
+    :run executor/execute!}])

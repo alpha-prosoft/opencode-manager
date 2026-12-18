@@ -49,12 +49,10 @@
                  :activity "review"
                  :agent "reviewer"
                  :harness "default"
-                 :trigger {:type "pull_request"
-                           :provider "github"
-                           :repository "acme/app"
-                           :credentials "gh-token"
-                           :poll-minutes 15}
-                 :options {:post-mode "auto" :max-comments 5}}
+                 :trigger {:type "api"}
+                 :options {:scm {:provider "github" :repository "acme/app" :credentials "gh-token"}
+                           :post-mode "auto"
+                           :max-comments 5}}
    "implement" {:name "Implement"
                 :activity "implement"
                 :agent "coder"
@@ -67,8 +65,7 @@
    "analyse" {:name "Analyse"
               :activity "analysis"
               :agent "analyst"
-              :harness "default"
-              :trigger {:type "schedule" :every-minutes 60 :inputs {:brief "Weekly architecture review"}}}
+              :harness "default"}
    "workspace" {:name "Workspace"
                 :project "app"
                 :activity "session"

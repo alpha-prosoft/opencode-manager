@@ -4,7 +4,7 @@
 # it/examples/tenants/<tenant>/teams/<team> as <tenant>-<team>, the demo service, and anything in local/sources/<name>.
 #
 # SEED_VARIANT=docs publishes the documentation variant instead (make docs-stack): every LLM connection points at
-# the scripted LLM of it/compose.docs.yml, scheduled workflows run less often, and each repository is made anew as one
+# the scripted LLM of it/compose.docs.yml, and each repository is made anew as one
 # commit with a fixed date, so its version is the same on every run. The examples themselves are never changed;
 # local/sources is left out.
 set -euo pipefail
@@ -21,12 +21,11 @@ elif [ -n "$variant" ]; then
 fi
 
 # What the docs variant changes in a published repository: every LLM connection of a tenant.json becomes the
-# scripted LLM (same id, models, prices and secret name), and scheduled workflows run every DOCS_SCHEDULE_MINUTES (default 8),
-# so that exactly one scheduled run falls into a documentation cycle, at a known point.
+# scripted LLM (same id, models, prices and secret name). How often the poller opens the scheduled workspace there
+# is it/poller/examples/acme-docs.json: every 8 minutes, so that exactly one falls into a documentation cycle.
 docs_variant() {
-  DOCS_SCHEDULE_MINUTES="${DOCS_SCHEDULE_MINUTES:-8}" python3 - "$1" <<'PYTHON'
+  python3 - "$1" <<'PYTHON'
 import json
-import os
 import pathlib
 import sys
 
@@ -45,18 +44,8 @@ def scripted_llm(tenant):
     return True
 
 
-def schedule(workflow):
-    trigger = workflow.get("trigger") or {}
-    if trigger.get("type") != "schedule":
-        return False
-    trigger["every_minutes"] = int(os.environ["DOCS_SCHEDULE_MINUTES"])
-    return True
-
-
 if (root / "tenant.json").is_file():
     rewrite(root / "tenant.json", scripted_llm)
-for workflow in sorted(root.glob(".platform/workflows/*.json")):
-    rewrite(workflow, schedule)
 PYTHON
 }
 

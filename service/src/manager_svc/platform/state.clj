@@ -118,7 +118,7 @@
        {:event-id :tenant-sync-failed
         :attrs (select-keys attrs [:tenant :error :synced-at :handled-request])}
        {:event-id :tenant-synced
-        :attrs (select-keys attrs [:tenant :spec :commit :synced-at :team-ids :handled-request])})]))
+        :attrs (select-keys attrs [:tenant :spec :commit :synced-at :team-ids :team-results :handled-request])})]))
 
 (defn record-team-sync
   [ctx {:keys [attrs]}]
@@ -143,9 +143,37 @@
   [aggregate {:keys [attrs]}]
   (update aggregate :registered (fnil conj []) (select-keys attrs [:name :source :registered-by :registered-at])))
 
+(def max-history
+  "Sync attempts kept per tenant: only those that changed something."
+  30)
+
+(defn- attempt
+  "What a sync found, without when: two attempts that found the same are one
+   entry of the history."
+  [attrs]
+  (into {}
+        (remove (comp nil? val))
+        {:commit (:commit attrs)
+         :error (:error attrs)
+         :teams (not-empty (mapv #(into {} (remove (comp nil? val)) (select-keys % [:team-id :commit :error :invalid]))
+                                 (:team-results attrs)))}))
+
+(defn with-history
+  "The aggregate's sync history with this attempt, newest first, when it
+   differs from the last one."
+  [aggregate attrs]
+  (let [found
+        (attempt attrs)
+
+        history
+        (vec (:history aggregate))]
+    (if (= found (dissoc (first history) :at))
+      aggregate
+      (assoc aggregate :history (vec (take max-history (cons (assoc found :at (:synced-at attrs)) history)))))))
+
 (defn tenant-synced
   [aggregate {:keys [attrs]}]
-  (handled (assoc aggregate
+  (handled (assoc (with-history aggregate attrs)
                   :tenant (:tenant attrs)
                   :spec (:spec attrs)
                   :commit (:commit attrs)
@@ -156,7 +184,7 @@
 
 (defn tenant-sync-failed
   [aggregate {:keys [attrs]}]
-  (handled (assoc aggregate
+  (handled (assoc (with-history aggregate attrs)
                   :tenant (:tenant attrs)
                   :error (:error attrs)
                   :synced-at (:synced-at attrs))
@@ -190,7 +218,7 @@
              :config (:config attrs)))))
 
 (def ^:private tenant-keys
-  [:tenant :spec :commit :synced-at :error :team-ids :requested-at :handled-request])
+  [:tenant :spec :commit :synced-at :error :team-ids :requested-at :handled-request :history])
 
 (def ^:private team-keys
   [:tenant :team-id :spec :config :commit :synced-at :status :error :definitions])

@@ -6,7 +6,7 @@
      cd service && MANAGER_URL=http://localhost:8080 clojure -M:e2e-ci
 
    A change with a deliberate bug is pushed to Gerrit; the gerrit-review
-   trigger reviews it and the review (summary, inline comments, vote)
+   poller of it/poller starts its review through the automation API and the review (summary, inline comments, vote)
    appears on the change. implement-gerrit pushes a change, Jenkins builds
    it and the run follows the build; a drill whose change breaks a test
    follows the failed build into the build-failure analysis. manager-svc.e2e
@@ -22,7 +22,7 @@
            [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]
            [java.security MessageDigest]
-           [java.time Duration Instant]
+           [java.time Duration]
            [java.util Base64 UUID]))
 
 (def gerrit-url
@@ -159,14 +159,6 @@
         (doseq [file (reverse (file-seq dir))]
           (io/delete-file file true))))))
 
-(defn- schedule-ran-after
-  [alice schedule-id after]
-  (some #(when (and (= schedule-id (:id %))
-                    (:last-run %)
-                    (pos? (compare (:last-run %) after)))
-           %)
-        (e2e/result alice {:query-id :list-schedules})))
-
 (defn- run-of-change
   [alice number]
   (some #(when (and (= "gerrit-review" (:workflow-id %))
@@ -178,13 +170,8 @@
   [{:keys [alice]}]
   (e2e/section "Gerrit change review")
   (let [listed
-        (e2e/query alice {:query-id :list-open-pull-requests :team-id "demo" :workflow-id "gerrit-review"})
-
-        reachable-at
-        (str (Instant/now))]
+        (e2e/query alice {:query-id :list-open-pull-requests :team-id "demo" :workflow-id "gerrit-review"})]
     (e2e/check "the platform lists Gerrit's open changes" (sequential? (:ok listed)) (:error listed))
-    (e2e/check "the gerrit-review trigger polled Gerrit after it was reachable"
-               (wait-until 180000 #(schedule-ran-after alice "trigger-acme-demo-gerrit-review" reachable-at)))
     (let [id
           (push-buggy-change! "e2e: bulk pricing for large orders")
 
@@ -202,7 +189,9 @@
             (wait-until 240000 #(run-of-change alice number)))
 
           _
-          (e2e/check "the new change started a review run" triggered number)
+          (e2e/check "the poller (Temporal) started a review run for the new change through the automation API"
+                     (and triggered (= "api" (get-in triggered [:trigger :type])))
+                     (or (:trigger triggered) number))
 
           run
           (when triggered
@@ -318,7 +307,7 @@
 
 (defn abandon-changes!
   "Abandons the changes the pass pushed, so they are neither reviewed again
-   nor pile up in Gerrit; the reviews the trigger started for them are left
+   nor pile up in Gerrit; the reviews the poller started for them are left
    to the pass's cleanup."
   [{:keys [alice]}]
   (doseq [number @pushed-changes]

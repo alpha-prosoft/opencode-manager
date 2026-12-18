@@ -1,5 +1,16 @@
 {
-  "manager": { "url": "http://manager-public:8000", "tenant": "acme", "token_env": "POLLER_TOKEN" },
+  "manager": {
+    "url": "http://manager-public:8000",
+    "tenant": "acme",
+    "token_env": "POLLER_TOKEN"
+  },
   "repositories": [],
-  "schedules": []
+  "schedules": [
+    {
+      "id": "ops-workspace",
+      "team": "ops",
+      "workflow": "scheduled-workspace",
+      "every_minutes": 5
+    }
+  ]
 }

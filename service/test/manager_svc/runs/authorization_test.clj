@@ -1,10 +1,9 @@
 (ns manager-svc.runs.authorization-test
-  "Who may start, see, cancel and retry runs, list pull requests and
-   schedules, as the handlers decide it."
+  "Who may start, see, cancel and retry runs and list pull requests, as the
+   handlers decide it."
   (:require [clojure.test :refer [deftest is testing]]
             [edd.test.fixture.dal :as mock]
-            [manager-svc.runs.fixtures :as f]
-            [manager-svc.runs.triggers :as triggers]))
+            [manager-svc.runs.fixtures :as f]))
 
 (def run-id #uuid "44444444-4444-4444-4444-444444444444")
 
@@ -115,16 +114,6 @@
                                                                :team-id "nope" :workflow-id "implement"}))
                :stranger (outcome #(list-for "mallory" "implement"))})))))))
 
-(deftest schedules-are-listed-for-tenant-admins-only
-  (mock/with-mock-dal
-    (f/with-fakes [_]
-      (let [{:keys [ctx]}
-            (f/env)]
-        (is
-         (= {"carol" 403 "root" :ok}
-            (into {} (for [user ["carol" "root"]]
-                       [user (outcome #(f/query ctx user {:query-id :list-schedules}))]))))))))
-
 (deftest cancelling-is-for-the-creator-and-admins
   (mock/with-mock-dal
     (f/with-fakes [_]
@@ -155,7 +144,7 @@
 (deftest another-tenant-never-sees-or-touches-the-runs
   (mock/with-mock-dal
     (f/with-fakes [_]
-      (let [{:keys [ctx system]}
+      (let [{:keys [ctx]}
             (f/env)]
         (start! ctx "alice")
         (testing "gina is a member of a team alpha too, but of tenant globex"
@@ -173,28 +162,11 @@
                                                 :id (random-uuid)
                                                 :attrs {:team-id "alpha" :workflow-id "implement"
                                                         :inputs {:task "Add a health endpoint"}}})))))
-        (testing "nor does she see acme's schedules or pull requests"
-          (triggers/run-due! system #{"schedule"})
-          (is
-           (= 403
-              (outcome #(f/query ctx "gina" {:query-id :list-schedules}))))
+        (testing "nor does she see acme's pull requests"
           (is
            (= 404
               (outcome #(f/query ctx "gina" {:query-id :list-open-pull-requests
                                              :team-id "alpha" :workflow-id "implement"})))))))))
-
-(deftest a-globex-admin-lists-only-globex-schedules
-  (mock/with-mock-dal
-    (f/with-fakes [_]
-      (let [{:keys [ctx system]}
-            (f/env {:runs/scm (fn [_ _] {:open-pull-requests (fn [_] [])})})]
-        (triggers/run-due! system #{"schedule" "pull_request"})
-        (is
-         (seq (f/query ctx "root" {:query-id :list-schedules})))
-        (is
-         (= []
-            (mock/query (manager-svc.test-support/as-user ctx "gwen" {:tenant "globex" :tenant-admin true})
-                        {:query-id :list-schedules})))))))
 
 (def team-session-id #uuid "66666666-6666-6666-6666-666666666666")
 

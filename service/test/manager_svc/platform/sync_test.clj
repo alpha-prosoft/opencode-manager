@@ -441,7 +441,7 @@
                  :mcp_servers [{:id "tools" :name "Tools" :url "http://tools.internal/" :credential "TOKEN"}])
 
           nightly
-          (assoc workflow :trigger {:type "schedule" :every_minutes 60})
+          (assoc workflow :trigger {:type "api"})
 
           {:keys [system]}
           (f/build! roots platform {"agents/a.json" f/agent-spec
@@ -502,14 +502,11 @@
                      "workflows/pull-requests.json" (assoc review :options {:scm scm})
                      "workflows/neither.json" review
                      "workflows/both.json" (assoc review :options {:repository repository :scm scm})
-                     "workflows/triggered-branch.json" (assoc review
-                                                              :options {:repository repository}
-                                                              :trigger (assoc scm :type "pull_request"))
                      "workflows/posting-branch.json" (assoc review :options {:repository repository :post_mode "auto"})})]
       (is
        (= [[] []]
           [(f/errors-of system :workflows "branch") (f/errors-of system :workflows "pull-requests")]))
-      (doseq [id ["neither" "both" "triggered-branch"]]
+      (doseq [id ["neither" "both"]]
         (is
          (some-error? "set exactly one of options.scm" (f/errors-of system :workflows id))
          id))
@@ -538,7 +535,7 @@
             "agents/a.json" f/agent-spec
             "harnesses/h.json" f/harness
             "workflows/gerrit-review.json" (assoc base :name "Review" :activity "review"
-                                                  :trigger {:type "pull_request" :poll_minutes 1}
+                                                  :trigger {:type "api"}
                                                   :options {:post_mode "auto"})
             "workflows/implement.json" (assoc base :name "Implement" :activity "implement"
                                               :options {:ci {:on_failure "analyse"}})
@@ -559,12 +556,15 @@
       (is
        (= [[] [] []]
           (mapv #(f/errors-of system :workflows %) ["gerrit-review" "implement" "analyse"])))
-      (testing "the trigger polls the project's changes"
+      (testing "the review reads the project's changes"
         (is
-         (= {:type :pull-request :provider :gerrit :repository "demo-service" :url "http://gerrit:8080"
+         (= {:repository "demo-service" :url "http://gerrit:8080"
              :web-url "http://gerrit.localhost:8080" :credentials "GERRIT_TOKEN"}
-            (select-keys (:trigger (spec-of "gerrit-review"))
-                         [:type :provider :repository :url :web-url :credentials]))))
+            (select-keys (get-in (spec-of "gerrit-review") [:options :scm])
+                         [:repository :url :web-url :credentials])))
+        (is
+         (= :api
+            (get-in (spec-of "gerrit-review") [:trigger :type]))))
       (testing "the implementation pushes to the project and follows its CI job"
         (is
          (= {:url "http://gerrit:8080/a/demo-service" :credentials "GERRIT_TOKEN"}
@@ -722,7 +722,7 @@
             (:projects (api/team system "acme" "demo"))))
         (is
          (= :gerrit
-            (get-in (api/definition system "acme" "demo" :workflows "gerrit-review") [:spec :trigger :provider]))))
+            (get-in (api/definition system "acme" "demo" :workflows "gerrit-review") [:spec :options :scm :provider]))))
       (testing "the tenants keep apart"
         (is
          (nil? (api/team system "globex" "demo")))

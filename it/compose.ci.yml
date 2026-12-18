@@ -101,6 +101,14 @@ services:
       PLATFORM_SECRET_JENKINS_TOKEN: ${JENKINS_PLATFORM_TOKEN:-1100000000000000000000000000000001}
       PLATFORM_SECRET_JENKINS_TOKEN_USERNAME: platform
 
+  # With Gerrit in the stack the poller also watches its demo-service project: every new change starts a review.
+  poller:
+    environment:
+      GERRIT_USER: platform
+      GERRIT_PASSWORD: ${GERRIT_PLATFORM_PASSWORD:-gerrit-platform-secret}
+    volumes: !override
+      - ${POLLER_CONFIG_FILE:-./it/poller/examples/acme-ci.json}:/config/poller.json:ro
+
 volumes:
   gerrit-etc:
   gerrit-git:

@@ -296,11 +296,9 @@
            [(str "options.ci.on_failure: " (:on-failure ci) " must be a manual analysis or workspace workflow")]))))))
 
 (defn- used-credentials
-  [options workflow]
+  [options]
   (set (remove nil? [(or (get-in options [:repository :credentials])
-                         (get-in options [:scm :credentials]))
-                     (when (= :pull-request (get-in workflow [:trigger :type]))
-                       (get-in workflow [:trigger :credentials]))])))
+                         (get-in options [:scm :credentials]))])))
 
 (defn- check-repository
   [settings platform repository]
@@ -340,34 +338,20 @@
       (for [secret (sort needed)
             :let [declared (spec/credential platform secret)]
             :when (and declared (= [:user] (:provided-by declared)))]
-        (str "runs automatically, but credential " secret
+        (str "is started by an outside system, but credential " secret
              " only has personal values; let the tenant or team provide it too (provided_by)")))))
-
-(defn- check-trigger-source
-  [workflow]
-  (let [trigger
-        (:trigger workflow)]
-    (when (= :pull-request (:type trigger))
-      (let [missing
-            (remove #(get trigger %) [:provider :repository :credentials])]
-        (if (seq missing)
-          [(str "trigger: set " (string/join ", " (map spec/snake missing)) " (or name a project)")]
-          (map #(str "trigger: " %)
-               (:errors (spec/validate (spec/scm-source)
-                                       (select-keys trigger [:provider :repository :url :web-url :credentials])))))))))
 
 (defn- check-review-source
   [workflow options]
   (when (= "review" (:activity workflow))
     (let [pull-requests?
-          (or (some? (:scm options))
-              (= :pull-request (get-in workflow [:trigger :type])))
+          (some? (:scm options))
 
           branch?
           (some? (:repository options))]
       (cond
         (= pull-requests? branch?)
-        ["set exactly one of options.scm (or a pull_request trigger) to review pull requests, or options.repository to review a branch"]
+        ["set exactly one of options.scm (or a project) to review pull requests, or options.repository to review a branch"]
 
         (and branch? (= :auto (:post-mode options)))
         ["options.post_mode: branch reviews never post; use off or dry-run"]))))
@@ -402,16 +386,13 @@
               (:pull-request options)
 
               used
-              (used-credentials options workflow)
+              (used-credentials options)
 
               grant-errors
               (for [secret (sort used)
                     :when (not (team-may-use? platform team secret))]
                 (str "credential " secret " is not granted to team " (:id team) " in the onboarding repository"))
-
-              trigger-errors
-              (when (and (= :pull-request (get-in workflow [:trigger :type])) (not= "review" (:activity workflow)))
-                ["pull_request triggers can only start the review activity"])]
+]
           {:options options
            :trigger (:trigger workflow)
            :errors (vec (concat reference-errors
@@ -421,8 +402,6 @@
                                 (check-ci platform team loaded options delivery)
                                 grant-errors
                                 (check-automation platform loaded workflow used)
-                                trigger-errors
-                                (check-trigger-source workflow)
                                 (check-review-source workflow options)))})))))
 
 (defn- check-workflow

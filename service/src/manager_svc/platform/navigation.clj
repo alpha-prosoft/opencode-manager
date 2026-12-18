@@ -33,11 +33,10 @@
 
 (defn delivers-changes?
   "A workflow whose pull requests (Gerrit: changes) live where the project's
-   do: a review or an implementation, or one a pull request starts."
+   do: a review or an implementation."
   [definition]
   (and (:valid definition)
-       (or (contains? #{"review" "implement"} (named (get-in definition [:spec :activity])))
-           (= "pull_request" (some-> (named (get-in definition [:spec :trigger :type])) (string/replace "-" "_"))))))
+       (contains? #{"review" "implement"} (named (get-in definition [:spec :activity])))))
 
 (defn- workflows-of
   [system tenant team-id project-id]

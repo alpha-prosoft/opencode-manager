@@ -1,0 +1,28 @@
+{
+  "manager": {
+    "url": "http://manager-public:8000",
+    "tenant": "acme",
+    "token_env": "POLLER_TOKEN"
+  },
+  "repositories": [
+    {
+      "id": "demo-service",
+      "provider": "gerrit",
+      "url": "http://gerrit:8080",
+      "repository": "demo-service",
+      "team": "demo",
+      "workflow": "gerrit-review",
+      "credential_env": "GERRIT_PASSWORD",
+      "username_env": "GERRIT_USER",
+      "every_minutes": 1
+    }
+  ],
+  "schedules": [
+    {
+      "id": "ops-workspace",
+      "team": "ops",
+      "workflow": "scheduled-workspace",
+      "every_minutes": 5
+    }
+  ]
+}

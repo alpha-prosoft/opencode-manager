@@ -170,15 +170,11 @@
    with the repository credential."
   [workflow]
   (let [options
-        (:options workflow)
-
-        trigger
-        (:trigger workflow)]
+        (:options workflow)]
     (cond
       (:scm options) (:scm options)
       (:pull-request options) (assoc (:pull-request options)
                                      :credentials (get-in options [:repository :credentials]))
-      (= "pull_request" (:type trigger)) (select-keys trigger [:provider :repository :url :web-url :credentials])
       :else nil)))
 
 (defn list-open-pull-requests

@@ -24,19 +24,13 @@
   (let [{:keys [workflow errors]}
         (resolved {:project "demo-service"
                    :activity "review"
-                   :trigger {:type :pull-request :poll-minutes 1}
+                   :trigger {:type :api}
                    :options {:post_mode "auto"}})]
     (is
      (= []
         errors))
     (is
-     (= {:type :pull-request
-         :poll-minutes 1
-         :provider :gerrit
-         :repository "demo-service"
-         :url "http://gerrit:8080"
-         :web-url "http://gerrit.localhost:8080"
-         :credentials "GERRIT_TOKEN"}
+     (= {:type :api}
         (:trigger workflow)))
     (is
      (= {:post_mode "auto"

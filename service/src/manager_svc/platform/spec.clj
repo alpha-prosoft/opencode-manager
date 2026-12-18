@@ -400,22 +400,15 @@
   [:map-of :keyword any?])
 
 (def trigger
-  [:multi {:dispatch (dispatch-type "manual")}
-   [:manual (closed (defaulted :type :manual (enum :manual)))]
-   [:schedule (closed
-               [:type (enum :schedule)]
-               [:every-minutes [:int {:min 5 :max (* 60 24 7)}]]
-               (defaulted :inputs {} free-map))]
-   [:pull-request (closed
-                   [:type (enum :pull-request)]
-                   (optional :provider scm-provider)
-                   (optional :repository repository-name)
-                   (optional :url http-url)
-                   (optional :web-url http-url)
-                   (optional :credentials secret-name)
-                   (defaulted :target-branches [] [:vector string?])
-                   (defaulted :poll-minutes 15 [:int {:min 1 :max 1440}])
-                   (defaulted :backfill false boolean?))]])
+  "How runs of a workflow start: by a person (manual), or by an outside
+   system through the automation API or a webhook (api), which then runs as
+   the platform and so can't rely on credentials only people provide. The
+   platform itself never starts a workflow on a timer or by polling."
+  (closed
+   (defaulted :type :manual
+     [:enum {:decode/platform #(if (or (string? %) (keyword? %)) (kebab %) %)
+             :error/message "should be manual or api; pull_request and schedule triggers are gone: start the workflow from your scheduler through the automation API"}
+      :manual :api])))
 
 (def workflow-spec
   (closed

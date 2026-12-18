@@ -1,5 +1,6 @@
 (ns manager-svc.platform.views-test
-  (:require [clojure.string :as string]
+  (:require [clojure.java.io :as io]
+            [clojure.string :as string]
             [clojure.test :refer [deftest is testing]]
             [edd.test.fixture.dal :as mock]
             [manager-svc.credentials.api :as credentials]
@@ -9,7 +10,8 @@
             [manager-svc.platform.views :as views]
             [manager-svc.runs.api :as runs]
             [manager-svc.sessions.api :as sessions]
-            [manager-svc.test-support :as support]))
+            [manager-svc.test-support :as support]
+            [manager-svc.workers :as workers]))
 
 (defn- not-implemented
   [& _]
@@ -406,3 +408,110 @@
       (is
        (= {}
           (api/sync-requested! system))))))
+
+(deftest the-configuration-says-where-it-comes-from-and-how-its-sync-stands
+  (mock/with-mock-dal
+    (let [roots
+          (support/temp-dir)
+
+          {:keys [ctx system]}
+          (f/build! roots (f/tenant-json roots)
+                    {"agents/a.json" f/agent-spec
+                     "agents/broken.json" {:prompt "x" :prompt_file "also.md"}})
+
+          configuration
+          #(query ctx % {:query-id :get-configuration})
+
+          synced
+          (configuration "root")
+
+          [team]
+          (:teams synced)]
+      (is
+       (= {:tenant "acme" :state :ok :source {:type :git :branch "main" :path "."}}
+          (update (select-keys synced [:tenant :state :source]) :source dissoc :url)))
+      (is
+       (re-matches #"[0-9a-f]{40}" (:commit synced)))
+      (is
+       (= {:id "team" :name "Team" :state :ok :definitions 2}
+          (select-keys team [:id :name :state :definitions])))
+      (is
+       (= [[:agents "broken"]]
+          (mapv (juxt :kind :id) (:invalid team))))
+      (is
+       (= 1
+          (count (:history synced))))
+      (testing "a sync that finds the same is no new entry of the history"
+        (api/sync! system)
+        (is
+         (= 1
+            (count (:history (configuration "root"))))))
+      (testing "a failed team sync says why and keeps the version in use"
+        (f/delete-dir! (io/file roots "team"))
+        (api/sync! system)
+        (let [failed
+              (configuration "root")
+
+              [failed-team]
+              (:teams failed)]
+          (is
+           (= [:failed (:commit team)]
+              [(:state failed-team) (:commit failed-team)]))
+          (is
+           (string? (:error-message failed-team)))
+          (is
+           (= [2 (:error-message failed-team)]
+              [(count (:history failed)) (get-in failed [:history 0 :teams 0 :error-message])]))))
+      (testing "a sync under way shows, and one that takes too long is stuck"
+        (with-redefs [api/syncing-since (constantly 1000)
+                      workers/now-ms (constantly 2000)]
+          (is
+           (= :syncing
+              (:state (configuration "root")))))
+        (with-redefs [api/syncing-since (constantly 1000)
+                      workers/now-ms (constantly (+ 2000 views/sync-stuck-after-ms))]
+          (is
+           (= :stuck
+              (:state (configuration "root"))))))
+      (testing "only tenant admins read it, each their own tenant; an operator names one"
+        (is
+         (thrown-with-msg? clojure.lang.ExceptionInfo #"Tenant administrators only"
+                           (configuration "lead")))
+        (is
+         (= "acme"
+            (:tenant (query ctx "oscar" {:query-id :get-configuration :tenant "acme"}))))
+        (is
+         (thrown-with-msg? clojure.lang.ExceptionInfo #"Tenant not found"
+                           (configuration "gina")))))))
+
+(deftest jobs-are-for-admins-and-run-by-operators
+  (mock/with-mock-dal
+    (let [{:keys [ctx]}
+          (built)
+
+          kicked
+          (atom [])]
+      (with-redefs [workers/jobs (constantly [{:id :tenant-sync :state :failed :error-message "why"}])
+                    workers/known? #(= :tenant-sync %)
+                    workers/kick! #(swap! kicked conj %)]
+        (is
+         (= [{:id :tenant-sync :state :failed}]
+            (query ctx "root" {:query-id :list-jobs})))
+        (is
+         (= [{:id :tenant-sync :state :failed :error-message "why"}]
+            (query ctx "oscar" {:query-id :list-jobs})))
+        (is
+         (thrown-with-msg? clojure.lang.ExceptionInfo #"Tenant administrators only"
+                           (query ctx "lead" {:query-id :list-jobs})))
+        (is
+         (= {:id :tenant-sync :started true}
+            (query ctx "oscar" {:query-id :run-job :job-id "tenant-sync"})))
+        (is
+         (= [:tenant-sync]
+            @kicked))
+        (is
+         (thrown? clojure.lang.ExceptionInfo
+                  (query ctx "root" {:query-id :run-job :job-id "tenant-sync"})))
+        (is
+         (thrown-with-msg? clojure.lang.ExceptionInfo #"Job not found"
+                           (query ctx "oscar" {:query-id :run-job :job-id "nope"})))))))

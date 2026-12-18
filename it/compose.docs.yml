@@ -33,6 +33,11 @@ services:
       llm-script:
         condition: service_started
 
+  # The scheduled workspace opens every 8 minutes, so that exactly one falls into a documentation cycle.
+  poller:
+    volumes: !override
+      - ./it/poller/examples/acme-docs.json:/config/poller.json:ro
+
 # A fixed subnet, so that the caller's address in a webhook's recent calls is the same on every run.
 networks:
   opencode-net:

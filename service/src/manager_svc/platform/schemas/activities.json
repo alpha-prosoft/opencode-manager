@@ -254,7 +254,7 @@
             }
           ],
           "default": null,
-          "description": "Where pull requests live (set by pull_request triggers). Set either scm or repository."
+          "description": "Where pull requests live (a project sets it). Set either scm or repository."
         },
         "repository": {
           "anyOf": [

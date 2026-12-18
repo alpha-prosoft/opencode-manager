@@ -21,7 +21,8 @@
             [manager-svc.runs.api :as runs]
             [manager-svc.sessions.api :as sessions]
             [manager-svc.system :as system]
-            [manager-svc.time :as time]))
+            [manager-svc.time :as time]
+            [manager-svc.workers :as workers]))
 
 (def usage-window-days 7)
 
@@ -57,7 +58,7 @@
   [system tenant]
   (let [status
         (api/status system tenant)]
-    (assoc (dissoc status :error) :error-message (:error status))))
+    (assoc (dissoc status :error :history) :error-message (:error status))))
 
 (defn get-me
   [ctx _query]
@@ -306,6 +307,114 @@
      :tokens-today (reduce + 0 (map #(+ (or (:prompt-tokens %) 0) (or (:completion-tokens %) 0)) rows))
      :cost-today (when (seq costs) (/ (Math/round (* (reduce + costs) 10000.0)) 10000.0))}))
 
+(def sync-stuck-after-ms
+  "A sync under way longer than this is shown as stuck."
+  (* 10 60 1000))
+
+(defn- source-view
+  "Where a configuration comes from, as people may read it: never a path on
+   the server."
+  [source]
+  (let [kind
+        (or (:type source) :git)]
+    (into {:type kind}
+          (remove (comp nil? val))
+          {:url (:url source)
+           :branch (when (= :git kind) (:branch source))
+           :path (when-not (= :inline kind) (:path source))})))
+
+(defn- sync-state
+  [{:keys [commit synced-at error]} syncing-since now]
+  (cond
+    (and syncing-since (> (- now syncing-since) sync-stuck-after-ms)) :stuck
+    syncing-since :syncing
+    error :failed
+    (or commit synced-at) :ok
+    :else :never))
+
+(defn- team-configuration
+  [system tenant team]
+  (let [definitions
+        (api/definitions system tenant (:id team))]
+    (into {:id (:id team)
+           :name (api/team-name team)
+           :source (source-view (:repository team))
+           :state (if (:error team) :failed (if (:commit team) :ok :never))
+           :definitions (count definitions)
+           :invalid (vec (for [definition definitions
+                               :when (not (:valid definition))]
+                           {:kind (:kind definition)
+                            :id (:id definition)
+                            :errors (vec (:errors definition))}))}
+          (remove (comp nil? val))
+          {:commit (:commit team)
+           :checked-at (:synced-at team)
+           :error-message (:error team)})))
+
+(defn get-configuration
+  "Where the tenant's configuration comes from and how its sync stands: the
+   tenant's source and every team's, the version in use, when each was last
+   checked, what failed and why (the last good version stays in use), a
+   sync under way or stuck, and the attempts that changed something. For
+   tenant admins; operators may name any tenant."
+  [ctx {:keys [tenant]}]
+  (let [caller
+        (roles/caller ctx)
+
+        tenant
+        (if (and tenant (roles/operator? caller))
+          tenant
+          (do (roles/require-tenant-admin! ctx)
+              (roles/tenant-of ctx)))
+
+        system
+        (system/of ctx)
+
+        known
+        (or (state/known-tenant system tenant)
+            (errors/not-found! "Tenant not found"))
+
+        status
+        (api/status system tenant)
+
+        syncing-since
+        (api/syncing-since tenant)]
+    (into {:tenant tenant
+           :source (source-view (:source known))
+           :state (sync-state status syncing-since (workers/now-ms))
+           :history (mapv #(-> % (dissoc :error) (assoc :error-message (:error %))
+                               (update :teams (partial mapv (fn [team]
+                                                              (-> team (dissoc :error) (assoc :error-message (:error team)))))))
+                          (:history status))
+           :teams (mapv #(team-configuration system tenant %) (api/teams system tenant))}
+          (remove (comp nil? val))
+          {:commit (:commit status)
+           :checked-at (:synced-at status)
+           :error-message (:error status)
+           :syncing-since syncing-since})))
+
+(defn list-jobs
+  "The manager's own jobs and what each did last: tenant admins and
+   operators. Only operators read why a run failed."
+  [ctx _query]
+  (let [caller
+        (roles/caller ctx)]
+    (when-not (roles/operator? caller)
+      (roles/require-tenant-admin! ctx))
+    (mapv #(if (roles/operator? caller) % (dissoc % :error-message)) (workers/jobs))))
+
+(defn run-job
+  "Runs one of the manager's jobs now (operators); it never overlaps a run
+   under way."
+  [ctx {:keys [job-id]}]
+  (roles/require-operator! ctx)
+  (let [job
+        (keyword job-id)]
+    (when-not (workers/known? job)
+      (errors/not-found! "Job not found"))
+    (workers/kick! job)
+    {:id job :started true}))
+
 (defn list-admin-users
   "People of the tenant active in the last 30 days. Roles come from the
    identity provider's claims, so only activity is known here."
@@ -367,6 +476,13 @@
       (edd/reg-query :list-harnesses list-harnesses :auth roles/people)
       (edd/reg-query :get-admin-overview get-admin-overview :auth roles/people)
       (edd/reg-query :list-admin-users list-admin-users :auth roles/people)
+      (edd/reg-query :get-configuration get-configuration
+                     :consumes [:map [:tenant {:optional true} [:maybe :string]]]
+                     :auth roles/people)
+      (edd/reg-query :list-jobs list-jobs :auth roles/people)
+      (edd/reg-query :run-job run-job
+                     :consumes [:map [:job-id :string]]
+                     :auth roles/people)
       (edd/reg-query :test-llm-connection test-llm-connection
                      :auth roles/people
                      :consumes [:map [:connection-id string?]])))

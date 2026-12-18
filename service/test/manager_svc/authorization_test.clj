@@ -36,7 +36,6 @@
    :lock-session people
    :mark-credentials-seen both
    :mark-run-preparing platform
-   :mark-trigger-items-seen platform
    :record-model-unavailable platform
    :record-review-comment platform
    :record-run-conversation platform
@@ -47,7 +46,6 @@
    :record-run-session-released platform
    :record-run-step-error platform
    :record-run-step-recovered platform
-   :record-schedule-run platform
    :record-session-deleted platform
    :record-session-failed platform
    :record-session-fork-prepared platform
@@ -57,7 +55,6 @@
    :record-telemetry platform
    :record-tenant-sync platform
    :record-usage platform
-   :register-schedule platform
    :register-tenant people
    :remove-directory-row platform
    :retry-run people
@@ -98,7 +95,6 @@
    :get-registry platform
    :get-run people
    :get-run-source platform
-   :get-schedule-states platform
    :get-schemas people
    :get-session people
    :get-session-activity both
@@ -109,7 +105,6 @@
    :get-team-tokens-today platform
    :get-team-usage platform
    :get-tenant people
-   :get-trigger-items platform
    :get-usage-by-user platform
    :get-usage-rows platform
    :get-usage-summary platform
@@ -128,7 +123,6 @@
    :list-projects people
    :list-runs people
    :list-runs-since platform
-   :list-schedules people
    :list-session-rows platform
    :list-sessions people
    :list-team-credentials people

@@ -129,12 +129,11 @@
 
 (deftest workflows-that-deliver-changes
   (is
-   (= [true true true false false]
+   (= [true true false false]
       (mapv navigation/delivers-changes?
             [{:valid true :spec {:activity "review"}}
              {:valid true :spec {:activity "implement"}}
-             {:valid true :spec {:activity "analysis" :trigger {:type :pull-request}}}
-             {:valid true :spec {:activity "analysis" :trigger {:type :manual}}}
+             {:valid true :spec {:activity "analysis"}}
              {:valid false :spec {:activity "review"}}]))))
 
 (deftest ranking-puts-exact-and-prefix-matches-first

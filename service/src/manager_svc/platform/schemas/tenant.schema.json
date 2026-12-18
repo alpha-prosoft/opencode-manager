@@ -47,7 +47,7 @@
       "additionalProperties": false,
       "properties": {
         "id": {
-          "description": "Referenced by MCP servers, repositories and triggers",
+          "description": "Referenced by MCP servers, repositories and projects",
           "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
           "title": "Id",
           "type": "string"

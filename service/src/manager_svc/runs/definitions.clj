@@ -32,17 +32,9 @@
 
 (defn- trigger
   [raw]
-  (let [t
-        (kebab (or raw {:type "manual"}))
-
-        kind
-        (string/replace (or (enum (:type t)) "manual") "-" "_")]
-    (case kind
-      "pull_request" (merge {:target-branches [] :poll-minutes 15 :backfill false}
-                            t
-                            {:type "pull_request" :provider (enum (:provider t))})
-      "schedule" (merge {:inputs {}} t {:type "schedule"})
-      (assoc t :type "manual"))))
+  {:type (if (= "api" (enum (:type (kebab (or raw {})))))
+           "api"
+           "manual")})
 
 (defn- valid?
   [definition]

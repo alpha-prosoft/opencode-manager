@@ -150,7 +150,7 @@ as a question.
   [{:keys [system options] :as ctx}]
   (let [source
         (or (:scm options)
-            (throw (handler-error "The review activity needs options.scm (or a pull_request trigger)")))]
+            (throw (handler-error "The review activity needs options.scm (or a project)")))]
     [source (scm/provider system source (credential! ctx (:credentials source)))]))
 
 (defn- branch-review?

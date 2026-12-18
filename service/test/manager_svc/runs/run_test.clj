@@ -72,7 +72,7 @@
             (f/env)]
         (start! ctx "alice" "review-prs" {:pull-request 4})
         (is
-         (= {:provider "github" :repository "acme/app" :credentials "gh-token"}
+         (= {:provider "github" :repository "acme/app"}
             (get-in (state system) [:trigger :scm])))))))
 
 (deftest start-run-is-refused

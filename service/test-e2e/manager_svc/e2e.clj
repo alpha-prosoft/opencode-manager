@@ -507,8 +507,7 @@
 
         tested
         (result alice {:query-id :test-llm-connection :connection-id connection})]
-    (check "tenant admins can test an LLM connection" (:ok tested) tested))
-  (check "admins can list schedules" (sequential? (result alice {:query-id :list-schedules}))))
+    (check "tenant admins can test an LLM connection" (:ok tested) tested)))
 
 (defn session-entry
   "Opens a session the way a browser does: the manager's entry URL hands off
@@ -1642,7 +1641,7 @@
 
 (defn platform-started-sessions
   [{:keys [alice carol henry]}]
-  (section "Platform-started sessions (schedule)")
+  (section "Platform-started sessions (the poller's schedule, through the automation API)")
   (let [run
         (wait-until (* 8 60 1000) #(first (filter (fn [listed] (and (:platform-started listed) (not= :failed (:status listed))))
                                                   (result henry {:query-id :list-runs :team-id "ops"}))))
@@ -1654,10 +1653,12 @@
 
         session-id
         (:session-id detail)]
-    (check "a schedule starts runs by itself" (some? run))
-    (check "they are marked as started by the platform"
-           (and (true? (:platform-started detail)) (= "platform:schedule" (:created-by detail)))
-           (select-keys detail [:platform-started :created-by]))
+    (check "the poller's schedule starts runs without anyone asking" (some? run))
+    (check "they are marked as started by the platform, through the API client"
+           (and (true? (:platform-started detail))
+                (= "platform:api" (:created-by detail))
+                (= {:type "api" :client "poller"} (select-keys (:trigger detail) [:type :client])))
+           (select-keys detail [:platform-started :created-by :trigger]))
     (when session-id
       (let [seen
             (:ok (session-of carol session-id))]
@@ -1699,11 +1700,8 @@
            (and (true? (:reachable whoami)) (true? (:credential-ready whoami))
                 (some #(string/includes? % "whoami-tools") (:harnesses whoami)))
            whoami))
-  (check "admins see the scheduled workflows"
-         (some #(string/includes? (str (:id %)) "scheduled-workspace") (result alice {:query-id :list-schedules})))
   (doseq [[label q] [["MCP servers" {:query-id :list-mcp-servers}]
                      ["credentials" {:query-id :list-admin-credentials}]
-                     ["schedules" {:query-id :list-schedules}]
                      ["usage" {:query-id :get-admin-usage :days 1}]
                      ["people" {:query-id :list-admin-users}]
                      ["connection tests" {:query-id :test-llm-connection :connection-id "copilot"}]]]
@@ -1760,8 +1758,6 @@
            (map :id (result gina {:query-id :list-admin-credentials})))
     (check "a tenant admin sees only their tenant's MCP servers"
            (= #{"whoami" "whoami-key"} (set (map :id (result gina {:query-id :list-mcp-servers})))))
-    (check "a tenant admin sees only their tenant's schedules"
-           (not-any? acme-team? (result gina {:query-id :list-schedules})))
     (check "a tenant admin sees only their tenant's usage"
            (not-any? acme-team? (result gina {:query-id :get-admin-usage :days 1})))
     (check "a tenant admin sees only their tenant's people"

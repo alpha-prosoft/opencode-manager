@@ -103,13 +103,6 @@
     [(str person " (via Agent Platform)") (str person "@" (:email-domain settings))]
     ["Agent Platform" (str "agent-platform@" (:email-domain settings))]))
 
-(defn options
-  [workflow run]
-  (let [scm
-        (get-in run [:trigger :scm])]
-    (cond-> (:options workflow)
-      scm (assoc :scm scm))))
-
 (defn run-context
   [system run workflow]
   (let [session-id
@@ -122,7 +115,7 @@
      :run run
      :team (definitions/team system (:tenant run) (:team-id run))
      :workflow workflow
-     :options (options workflow run)
+     :options (:options workflow)
      :inputs (:inputs run)
      :workspace (str (sessions/workspace-dir system session-id))
      :session-url (if session (str (sessions/entry-url system session)) "")

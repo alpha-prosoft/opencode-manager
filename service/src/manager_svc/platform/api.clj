@@ -35,13 +35,15 @@
   (or (:spec (tenant-state system tenant)) spec/empty-tenant))
 
 (defn status
-  "{:commit :synced-at :error :configured} of tenant's sync."
+  "{:commit :synced-at :error :history :configured} of tenant's sync;
+   :history is the attempts that changed something, newest first."
   [system tenant]
   (let [state
         (tenant-state system tenant)]
     {:commit (:commit state)
      :synced-at (:synced-at state)
      :error (:error state)
+     :history (vec (:history state))
      :configured (tenant-known? system tenant)}))
 
 (defn- team-entry
@@ -251,6 +253,13 @@
         (log/warn "Secret lookup failed" tenant secret-name (ex-message error))
         nil))))
 
+(defn- team-result
+  [{:keys [team-id commit error definitions]}]
+  {:team-id team-id
+   :commit commit
+   :error error
+   :invalid (count (remove :valid definitions))})
+
 (defn record-commands
   [result handled-request]
   (let [tenant
@@ -270,12 +279,21 @@
                              :spec (:spec result)
                              :commit (:commit result)
                              :synced-at (:synced-at result)
-                             :team-ids (mapv :team-id (:teams result))}
+                             :team-ids (mapv :team-id (:teams result))
+                             :team-results (mapv team-result (:teams result))}
                             request)}]
             (map (fn [team]
                    {:cmd-id :record-team-sync
                     :attrs (assoc team :identity (directory/team tenant (:team-id team)))}))
             (:teams result)))))
+
+(defonce ^:private syncing
+  (atom {}))
+
+(defn syncing-since
+  "When the sync of tenant under way in this process started (epoch ms), or nil."
+  [tenant]
+  (get @syncing tenant))
 
 (defonce ^:private locks
   (ConcurrentHashMap.))
@@ -295,9 +313,13 @@
               (state/known-tenant system tenant)]
      (locking (lock-of tenant)
        (let [result
-             (registry/run-sync {:settings (:settings system)
-                                 :secret (secret-of system tenant)}
-                                known)]
+             (try
+               (swap! syncing assoc tenant (System/currentTimeMillis))
+               (registry/run-sync {:settings (:settings system)
+                                   :secret (secret-of system tenant)}
+                                  known)
+               (finally
+                 (swap! syncing dissoc tenant)))]
          (when-let [{:keys [command]}
                     (gateway system)]
            (apply command (record-commands result handled-request))

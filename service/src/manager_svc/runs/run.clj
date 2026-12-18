@@ -63,10 +63,14 @@
   (or (definitions/workflow system tenant team-id workflow-id)
       (errors/invalid! (definitions/missing-workflow team-id workflow-id))))
 
-(defn- scm-of
-  [{:keys [trigger]}]
-  (when (= "pull_request" (:type trigger))
-    (select-keys trigger [:provider :repository :credentials])))
+(defn- with-scm
+  "The trigger of a run saying where its pull requests live (the workflow's
+   options.scm), so lists name them without reading the workflow."
+  [trigger workflow]
+  (if-let [scm
+           (not-empty (select-keys (get-in workflow [:options :scm]) [:provider :repository :url :web-url]))]
+    (assoc trigger :scm scm)
+    trigger))
 
 (defn created-event
   "The :run-created event of a new run; validates the workflow and inputs."
@@ -91,7 +95,7 @@
                      :team-id team-id
                      :workflow-id workflow-id
                      :activity (:activity workflow)
-                     :trigger trigger
+                     :trigger (with-scm trigger workflow)
                      :inputs value
                      :created-by created-by
                      :platform-started (boolean platform-started)
@@ -171,12 +175,8 @@
             _
             (limit-checked! ctx system tenant team-id)
 
-            scm
-            (scm-of workflow)
-
             trigger
-            (cond-> {:type "manual" :by user}
-              scm (assoc :scm scm))]
+            {:type "manual" :by user}]
         (created-event system id {:tenant tenant
                                   :team-id team-id
                                   :workflow-id workflow-id

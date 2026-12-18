@@ -108,12 +108,6 @@
                       (with-ci project))
       (default-option options :repository repository))))
 
-(defn with-trigger
-  [trigger project]
-  (if (= :pull-request (:type trigger))
-    (merge (scm-source project) (present trigger))
-    trigger))
-
 (defn apply-project
   "{:workflow :errors}: the workflow with its project's settings filled in."
   [team workflow]
@@ -132,7 +126,5 @@
        :errors [(str "project " project-id " is not in the team's team.json projects")]}
 
       :else
-      {:workflow (-> workflow
-                     (update :trigger with-trigger project)
-                     (update :options with-options (:activity workflow) project))
+      {:workflow (update workflow :options with-options (:activity workflow) project)
        :errors []})))
