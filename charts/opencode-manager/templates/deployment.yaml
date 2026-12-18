@@ -83,6 +83,10 @@ spec:
               value: {{ .Values.sessionImage | quote }}
             - name: MANAGER_REAP_INTERVAL_SECONDS
               value: {{ .Values.reaper.intervalSeconds | quote }}
+            {{- if .Values.trustedCertificates.configMap }}
+            - name: USE_SYSTEM_CA_CERTS
+              value: "1"
+            {{- end }}
             {{- if .Values.tenantsFile.configMap }}
             - name: MANAGER_TENANTS_FILE
               value: /config/tenants/{{ .Values.tenantsFile.key }}
@@ -233,6 +237,11 @@ spec:
               mountPath: /config/oidc
               readOnly: true
             {{- end }}
+            {{- if .Values.trustedCertificates.configMap }}
+            - name: trusted-certificates
+              mountPath: /certificates
+              readOnly: true
+            {{- end }}
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -241,6 +250,11 @@ spec:
             {{- toYaml . | nindent 12 }}
           {{- end }}
       volumes:
+        {{- if .Values.trustedCertificates.configMap }}
+        - name: trusted-certificates
+          configMap:
+            name: {{ .Values.trustedCertificates.configMap }}
+        {{- end }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

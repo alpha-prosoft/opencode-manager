@@ -158,8 +158,14 @@ postgres:
     size: 8Gi
     storageClassName: ""
 
+# Certificate authorities the manager trusts besides the public ones (a company CA of the Git host, the
+# identity provider or an LLM endpoint): a ConfigMap whose keys are PEM files (*.crt). They are added to
+# the manager's trust store when it starts.
+trustedCertificates:
+  configMap: ""
+
 resources: {}
-# Extra volumes for the manager pod, e.g. a CA bundle or a read-only Git mirror.
+# Extra volumes for the manager pod, e.g. a read-only Git mirror.
 extraVolumes: []
 extraVolumeMounts: []
 nodeSelector: {}

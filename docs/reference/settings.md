@@ -80,6 +80,22 @@ A key verifies only tokens of its own algorithm; a token whose header names anot
 
 Two environment variables outside the `MANAGER_` prefix also provide operator secrets: `PLATFORM_SECRET_<NAME>` is the value of secret `<NAME>` when no file has it, and `PLATFORM_SECRET_<NAME>_USERNAME` its username. `PLATFORM_KNOWN_HOSTS` names the SSH known-hosts file used for ssh Git URLs (default `/data/known_hosts`).
 
+## Certificates of a company CA
+
+The manager calls Git hosts, the identity provider and LLM endpoints over https. When one of them presents a certificate of a company CA, give the manager that CA: the image adds every PEM file (`*.crt`) found in `/certificates` to its trust store at start when `USE_SYSTEM_CA_CERTS=1` is set.
+
+```yaml
+# compose
+services:
+  manager:
+    environment:
+      USE_SYSTEM_CA_CERTS: "1"
+    volumes:
+      - ./company-ca.crt:/certificates/company-ca.crt:ro
+```
+
+With the chart, put the files into a ConfigMap and name it in `trustedCertificates.configMap`. The MCP server images are Python: mount a CA bundle and point `SSL_CERT_FILE` at it. Sessions reach nothing but the manager, so they need no extra certificate.
+
 ## Storage
 
 | Setting | Default | Meaning | Helm |
@@ -198,4 +214,5 @@ These values of the chart configure Kubernetes objects rather than the manager:
 | `postgres.enabled`, `.serviceName`, `.image`, `.password` | `true`, `opencode-manager-postgres`, `postgres:18.6-alpine`, `change-me` | The manager's database. |
 | `postgres.storage.size`, `postgres.storage.storageClassName` | `8Gi`, cluster default | The database's volume. |
 | `traefik.enabled` | `true` | Install Traefik as a sub-chart with a Gateway named `traefik-gateway`. |
+| `trustedCertificates.configMap` | empty | A ConfigMap of PEM files (`*.crt`) the manager trusts besides the public CAs; see [Certificates of a company CA](#certificates-of-a-company-ca). |
 | `resources`, `nodeSelector`, `tolerations`, `affinity`, `extraVolumes`, `extraVolumeMounts` | empty | Pod settings of the manager. |
