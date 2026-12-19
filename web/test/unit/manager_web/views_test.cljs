@@ -5,7 +5,8 @@
             [manager-web.components.audit :as audit]
             [manager-web.components.live-activity :as live-activity]
             [manager-web.components.project-card :as project-card]
-            [manager-web.harnesses.views :as harnesses]))
+            [manager-web.harnesses.views :as harnesses]
+            [manager-web.team.views :as team]))
 
 (deftest a-harness-says-where-each-credential-comes-from
   (is
@@ -90,3 +91,14 @@
       (mapv project-card/ci-label [{:ci {:job "api-build" :mcp-server "jenkins"}}
                                    {:ci {:jobs ["first" "second"]}}
                                    {}]))))
+
+(deftest a-space-says-who-shares-it
+  (let [me
+        {:tenant-teams [{:id "devops" :name "DevOps"} {:id "payments" :name "Payments"}]}]
+    (is
+     (= ["This team only"
+         "This team's server, shared with Payments"
+         "Shared by DevOps: its server and its credentials"]
+        [(team/space-sharing me "devops" {:level "team" :team "devops" :teams ["devops"]})
+         (team/space-sharing me "devops" {:level "tenant" :team "devops" :teams ["devops" "payments"]})
+         (team/space-sharing me "payments" {:level :tenant :team "devops" :teams ["devops" "payments"]})]))))

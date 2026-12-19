@@ -359,7 +359,10 @@ opens a team's space to other teams in `tenant.json` `spaces [{id name descripti
 visibility}]`: `spec/space-of` (facade `platform.api/space`) answers the space a team's workflow names, its
 own first (`:level :team`), else the tenant's (`:level :tenant`, `:team` the host). Such a space has one
 session of the host team (`executor/space-session-id tenant space`), built from the host's harness with every
-member team's agents as `<team>-<agent>` (`executor/space-agent-id`), so runs of other teams work with the
+member team's agents as `<team>-<agent>` (`executor/space-agent-id`). A space remembers which configuration
+its sandbox was built from (label `:space-version`, `executor/sandbox-version`); a run that finds it stopped
+with another one gives it the new sandbox (`sessions.api/replace-sandbox!`, container made anew), a running
+space keeps what it started with. Member teams' agents are named `<team>-<agent>`, so runs of other teams work with the
 host team's and the tenant's credential values; its label `:space-teams` (ids or `*`) lets those teams'
 members see and work in it (`sessions.access/space-member?`). Not there yet: a named host.
 
@@ -421,6 +424,7 @@ keys and keyword enum values.
 | POST /teams/{t}/workflows/{w}/runs | cmd `:start-run {:id <new> :attrs {:team-id :workflow-id :inputs :visibility?}}` (`:visibility` `:private`/`:team`/`:tenant`: who sees the run's session; without it the workflow decides; a retry keeps it; 403 with the reason for a team of the tenant the caller isn't in, 404 for a team the tenant doesn't have) | runs |
 | POST /teams/{t}/sessions | cmd `:start-team-session {:id <new run> :attrs {:team-id :workflow-id :inputs :visibility?}}` (team admin, interactive workflow; a platform-started run in the team's scope) | runs |
 | GET /teams/{t}/workflows/{w}/pull-requests | query `:list-open-pull-requests {:team-id :workflow-id}` | runs |
+| — | query `:list-spaces {:team-id}` → the spaces the team's workflows may run in, its own and those the tenant opens to it `[{:id :name :description :level :team|:tenant :team (the host) :harness :visibility :teams :workflows [{:team-id :id :name}] :session {:id :status :can-open :open-blocked :last-activity-at}}]` (`:session` nil until a run created it or when the caller may not see it; team members) | runs |
 | GET /runs | query `:list-runs {:team-id? :project-id? :limit?}` (newest first, at most 100; `:project-id` counts only with `:team-id`) | runs |
 | GET /runs/{id} | query `:get-run {:run-id}` (a UUID) | runs |
 | POST /runs/{id}/cancel, /retry | cmd `:cancel-run {:id}`, `:retry-run {:id <new> :attrs {:source-id}}` (retry: 409 unless the source run is finished, 422 at the team's session limit) | runs |

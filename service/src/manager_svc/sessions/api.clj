@@ -110,6 +110,20 @@
     (records/kick-lifecycle!)
     (get-session system session-id)))
 
+(defn replace-sandbox!
+  "Gives a stopped session another sandbox: its files are written anew and
+   its container is made again at the next start. Answers false, changing
+   nothing, while the session runs or is being started or stopped."
+  [system session-id sandbox]
+  (let [session
+        (records/one system session-id)]
+    (if (and session (:stopped-at session) (nil? (:pending session)))
+      (do
+        (storage/write-sandbox! (:settings system) session-id sandbox)
+        (backend/delete! (live/backend-of system) session-id)
+        true)
+      false)))
+
 (defn start-session!
   [system session-id]
   (records/command! system :start-session session-id)

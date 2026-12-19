@@ -22,6 +22,7 @@
             [manager-web.data :as data]
             [manager-web.el :as el]
             [manager-web.format :as format]
+            [manager-web.roles :as roles]
             [manager-web.session :as session]
             [manager-web.team.elements :as els]
             [manager-web.team.events :as events]
@@ -379,6 +380,58 @@
                                       (rf/dispatch [::workflows/open (assoc item :activity activity :team-session? true)]))}
              (or (get-in workflow [:spec :name]) (:id workflow))])]]))))
 
+(defn space-sharing
+  "Who a space is shared with, as its team's members read it."
+  [me team-id {:keys [level team teams]}]
+  (let [others
+        (remove #{team-id} teams)
+
+        names
+        (string/join ", " (map #(roles/team-name me %) others))]
+    (cond
+      (and (= :tenant (format/kw level)) (not= team team-id))
+      (str "Shared by " (roles/team-name me team) ": its server and its credentials")
+
+      (seq others)
+      (str "This team's server, shared with " names)
+
+      :else
+      "This team only")))
+
+(defn- spaces-table
+  [team-id spaces]
+  (let [me
+        @(rf/subscribe [::session/me])]
+    [layout/table {:el-id els/spaces}
+     (layout/head "Space" "Shared with" "Workflows" "State")
+     (for [{:keys [id name description workflows session] :as space} spaces]
+       ^{:key id}
+       [layout/table-row {:data-testid (el/id (els/space id))}
+        [layout/cell
+         (if session
+           [layout/link {:page :session :params {:session-id (:id session)} :sx (:strong-link theme/sx)
+                         :el-id (els/space-link id)}
+            name]
+           name)
+         [RawTypography {:variant "caption" :color "text.secondary" :sx (:block theme/sx)} description]]
+        [layout/cell (space-sharing me team-id space)]
+        [layout/cell (if (seq workflows)
+                       (string/join ", " (map :name workflows))
+                       "None yet")]
+        [layout/cell (if session
+                       [chips/session-status-chip (:status session) (els/space-state id)]
+                       [:> Chip {:label "Starts with its first run" :data-testid (el/id (els/space-state id))}])]])]))
+
+(defn- team-spaces
+  [team]
+  [data/loaded {:key [:spaces (:id team)] :query {:query-id :list-spaces :team-id (:id team)} :interval 10000
+                :error-el-id els/spaces-error}
+   (fn [spaces]
+     (when (seq spaces)
+       [layout/section {:title "Spaces"
+                        :description "Shared OpenCode servers: every run of a workflow in a space works there, each in its own conversation, with the credentials of the space's team and the tenant. Whoever sees a space sees every conversation in it."}
+        [spaces-table (:id team) spaces]]))])
+
 (defn- team-sessions
   [team catalog]
   (let [action-error
@@ -448,7 +501,9 @@
      (case tab
        :workflows [workflows/workflow-list {:workflows (workflows/team-workflows team) :catalog (or catalog [])}]
        :runs [team-runs (:id team)]
-       :sessions [team-sessions team (or catalog [])]
+       :sessions [:<>
+                  [team-spaces team]
+                  [team-sessions team (or catalog [])]]
        :setup [setup team]
        :usage [usage-tab team]
        :webhooks [webhooks/webhooks-section {:team-id (:id team)}]

@@ -84,15 +84,8 @@
    comma separated, or * for every team. Their members may work in it."
   :space-teams)
 
-(defn space-session-id
-  "The one session of a space, whatever run reaches it first: of a team's
-   space, or of one the tenant opens to several teams."
-  ([tenant team-id space-id]
-   (uuid/named (str "space-session:" tenant "/" team-id "/" space-id)))
-  ([tenant {:keys [id level] host :team}]
-   (if (= :tenant level)
-     (uuid/named (str "space-session:" tenant "//" id))
-     (space-session-id tenant host id))))
+(def space-session-id
+  model/space-session-id)
 
 (defn run-session-id
   "The session a run works in: its space's shared one, else its own."
@@ -244,13 +237,49 @@
   (when (= :tenant level)
     (if (= "*" teams) "*" (string/join "," teams))))
 
+(def space-version-label
+  "Session label of a space: which configuration its sandbox was built from."
+  :space-version)
+
+(defn- space-sandbox
+  [system tenant space harness session-id]
+  (sandbox/space-sandbox system
+                         {:session-id session-id
+                          :tenant tenant
+                          :team-id (:team space)
+                          :team (definitions/team system tenant (:team space))
+                          :harness harness
+                          :agents (space-agents system tenant space)}))
+
+(defn sandbox-version
+  "What tells one sandbox configuration from another."
+  [sandbox]
+  (str (hash (dissoc sandbox :env))))
+
+(defn- refresh-space-session!
+  "A space whose harness or agents changed since its sandbox was built gets
+   the new one while it is stopped, so its next start runs on it. A running
+   space keeps what it started with."
+  [system tenant space harness session]
+  (let [built
+        (space-sandbox system tenant space harness (:id session))
+
+        version
+        (sandbox-version built)]
+    (when (and (not= version (get-in session [:labels space-version-label]))
+               (sessions/replace-sandbox! system (:id session) built))
+      (sessions/label! system (:id session) space-version-label version))))
+
 (defn- create-space-session!
   [system {:keys [tenant]} space harness session-id]
   (let [settings
         (:settings system)
 
         team-id
-        (:team space)]
+        (:team space)
+
+        built
+        (space-sandbox system tenant space harness session-id)]
     (sessions/create-session!
      system
      {:id session-id
@@ -262,15 +291,10 @@
       :visibility (keyword (or (:visibility space) "team"))
       :tenant tenant
       :team-id team-id
-      :labels (cond-> {space-label (:id space)}
+      :labels (cond-> {space-label (:id space)
+                       space-version-label (sandbox-version built)}
                 (space-teams space) (assoc space-teams-label (space-teams space)))
-      :sandbox (sandbox/space-sandbox system
-                                      {:session-id session-id
-                                       :tenant tenant
-                                       :team-id team-id
-                                       :team (definitions/team system tenant team-id)
-                                       :harness harness
-                                       :agents (space-agents system tenant space)})})))
+      :sandbox built})))
 
 (defn- prepare-in-space!
   "Puts the run's files into its own folder of the space's session, which
@@ -284,9 +308,13 @@
         (or (definitions/harness-spec system (:tenant run) (:team space) (:harness space))
             (throw (permanent (str "Harness " (:harness space) " of space " (:id space) " is missing or invalid"))))
 
+        existing
+        (sessions/get-session system session-id)
+
         existing?
-        (some? (sessions/get-session system session-id))]
-    (when-not existing?
+        (some? existing)]
+    (if existing?
+      (refresh-space-session! system (:tenant run) space harness existing)
       (check-session-limit! system (:tenant run) (:team space)))
     (handlers/prepare! (run-context system run workflow))
     (when-not existing?

@@ -195,6 +195,11 @@
                                              (vals @store))))
    #'sessions/stop-session! (fn [_ session-id] (swap! store assoc-in [session-id :stopped] true))
    #'sessions/label! (fn [_ session-id k v] (swap! store assoc-in [session-id :labels k] v))
+   #'sessions/replace-sandbox! (fn [_ session-id sandbox]
+                                 (if (get-in @store [session-id :stopped])
+                                   (do (swap! store assoc-in [session-id :sandbox] sandbox)
+                                       true)
+                                   false))
    #'sessions/session-base-url (fn [_ session-id] (str "http://session-" session-id ":4096"))
    #'sessions/entry-url (fn [_ session] (str "https://" (:id session) ".localhost"))
    #'sessions/workspace-dir (fn [_ session-id] (str "target/test-data/workspaces/" session-id))})

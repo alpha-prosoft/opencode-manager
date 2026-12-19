@@ -127,6 +127,7 @@
    :list-runs-since platform
    :list-session-rows platform
    :list-sessions people
+   :list-spaces people
    :list-team-credentials people
    :list-teams people
    :list-tenants people

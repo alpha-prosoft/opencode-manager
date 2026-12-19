@@ -60,6 +60,20 @@
 (def usage-by-model [:team :usage-by-model])
 
 (def sessions-error [:team :sessions-error])
+(def spaces [:team :spaces])
+(def spaces-error [:team :spaces-error])
+
+(defn space
+  [space-id]
+  [:team :space space-id])
+
+(defn space-link
+  [space-id]
+  [:team :space-link space-id])
+
+(defn space-state
+  [space-id]
+  [:team :space-state space-id])
 (def sessions-action-error [:team :sessions-action-error])
 (def start-team-session [:team :start-team-session])
 (def team-session-menu [:team :team-session-menu])

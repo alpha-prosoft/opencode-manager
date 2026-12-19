@@ -8,6 +8,7 @@
             [manager-svc.runs.fixtures :as f]
             [manager-svc.runs.git :as git]
             [manager-svc.runs.handlers :as handlers]
+            [manager-svc.runs.sandbox :as sandbox]
             [manager-svc.runs.tools :as tools]
             [manager-svc.sessions.api :as sessions]
             [manager-svc.http :as http]
@@ -630,8 +631,8 @@
                  (= 1
                     (count @store)))
                 (is
-                 (= ["Code review" :team "platform" {:space "reviews"} nil]
-                    ((juxt :name :visibility :sub :labels :run-id) session))))
+                 (= ["Code review" :team "platform" "reviews" nil]
+                    ((juxt :name :visibility :sub (comp :space :labels) :run-id) session))))
               (testing "its configuration holds the agents of the space's workflows and the result tools"
                 (is
                  (= ["reviewer"]
@@ -721,3 +722,84 @@
     (is
      (= ["beta-reviewer" "reviewer"]
         [(executor/space-agent-id shared "beta" "reviewer") (executor/space-agent-id own "alpha" "reviewer")]))))
+
+(deftest a-stopped-space-picks-up-a-changed-configuration
+  (mock/with-mock-dal
+    (f/with-fakes [store]
+      (let [calls
+            (atom [])
+
+            {:keys [ctx system]}
+            (f/env {:runs/scm (fake-scm calls)})
+
+            space-session
+            (executor/space-session-id "acme" "alpha" "reviews")
+
+            start!
+            (fn [id]
+              (f/command! ctx "alice" {:cmd-id :start-run :id id
+                                       :attrs {:team-id "alpha" :workflow-id "review-shared"
+                                               :inputs {:pull-request 4}}})
+              (executor/advance! system id))
+
+            changed
+            (fn [system opts]
+              (assoc (sandbox/sandbox (:settings system) (assoc opts :interactive true :result-tool true :password "pw"))
+                     :image "another-image"))
+
+            image
+            #(get-in @store [space-session :sandbox :image])
+
+            version
+            #(get-in @store [space-session :labels :space-version])]
+        (with-fakes* (space-opencode calls (atom {}))
+          (fn []
+            (start! run-id)
+            (let [built (version)]
+              (testing "while it runs it keeps what it started with"
+                (with-redefs [sandbox/space-sandbox changed]
+                  (start! other-run-id))
+                (is
+                 (= [true built]
+                    [(not= "another-image" (image)) (version)])))
+              (testing "stopped, the next run gives it the new sandbox"
+                (swap! store assoc-in [space-session :stopped] true)
+                (with-redefs [sandbox/space-sandbox changed]
+                  (start! #uuid "33333333-3333-3333-3333-333333333333"))
+                (is
+                 (= "another-image"
+                    (image)))
+                (is
+                 (not= built
+                       (version)))))))))))
+
+(deftest a-teams-spaces-are-listed-with-their-session
+  (mock/with-mock-dal
+    (f/with-fakes [store]
+      (let [calls
+            (atom [])
+
+            {:keys [ctx system]}
+            (f/env {:runs/scm (fake-scm calls)})
+
+            spaces
+            #(f/query ctx % {:query-id :list-spaces :team-id "alpha"})]
+        (with-fakes* (space-opencode calls (atom {}))
+          (fn []
+            (testing "before any run the space has no session"
+              (is
+               (= [{:id "reviews" :name "Code review" :level :team :team "alpha" :harness "default"
+                    :teams ["alpha"] :workflows [{:team-id "alpha" :id "review-shared" :name "Review together"}]
+                    :session nil}]
+                  (mapv #(select-keys % [:id :name :level :team :harness :teams :workflows :session])
+                        (spaces "alice")))))
+            (f/command! ctx "alice" {:cmd-id :start-run :id run-id
+                                     :attrs {:team-id "alpha" :workflow-id "review-shared" :inputs {:pull-request 4}}})
+            (executor/advance! system run-id)
+            (is
+             (= (executor/space-session-id "acme" "alpha" "reviews")
+                (get-in (first (spaces "alice")) [:session :id])))
+            (testing "only the team's members list them"
+              (is
+               (thrown? clojure.lang.ExceptionInfo
+                        (spaces "mallory"))))))))))

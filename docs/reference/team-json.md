@@ -162,7 +162,8 @@ How a space behaves:
 - Its configuration holds the agent of every workflow that names the space; each run's conversation is answered by its own workflow's agent.
 - The server can't tell from a call which run a result belongs to, so the agent is told its run's id and passes it when it submits the result.
 - Token usage is recorded for the space's session as a whole, not per run.
-- The space's configuration is written when its session is created. After changing its harness or the agents of its workflows, delete the space's session; the next run creates it anew.
+- A space takes a changed harness, or changed agents of its workflows, the next time it starts: a run that finds the space stopped rebuilds its server from the current configuration. A running space keeps what it started with, so stop its session to apply a change at once.
+- The team's page lists its spaces under **Sessions**: who shares each, the workflows that run in it and its state, with a link to its session.
 
 Use no space when runs must not see each other: then every run has its own sandbox. A space several teams share is declared by the tenant: see [`tenant.json` spaces](tenant-json.md#spaces).
 

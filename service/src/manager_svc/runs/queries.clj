@@ -177,6 +177,50 @@
                                      :credentials (get-in options [:repository :credentials]))
       :else nil)))
 
+(defn- space-view
+  [system caller tenant {:keys [id level visibility] host :team :as space}]
+  (let [session
+        (sessions/get-session system (model/space-session-id tenant space))]
+    {:id id
+     :name (or (not-empty (:name space)) id)
+     :description (:description space)
+     :level level
+     :team host
+     :harness (:harness space)
+     :visibility visibility
+     :teams (platform/space-teams system tenant space)
+     :workflows (vec (for [{:keys [team-id workflow]} (definitions/space-workflows system tenant space)]
+                       {:team-id team-id :id (:id workflow) :name (:name workflow)}))
+     :session (when (and session (sessions/can-view? system session caller))
+                (select-keys (sessions/describe-session system session caller)
+                             [:id :status :can-open :open-blocked :last-activity-at]))}))
+
+(defn list-spaces
+  "The spaces a team's workflows may run in: its own and those the tenant
+   opens to it, each with the teams sharing it, the workflows that run in it
+   and its session as the caller sees it (nil until a run created it). For
+   the team's members."
+  [ctx {:keys [team-id]}]
+  (let [system
+        (system/of ctx)
+
+        caller
+        (roles/caller ctx)
+
+        tenant
+        (roles/tenant-of ctx)
+
+        _
+        (run/member! system caller team-id)
+
+        ids
+        (distinct (concat (map :id (:spaces (definitions/team system tenant team-id)))
+                          (map :id (:spaces (platform/tenant-spec system tenant)))))]
+    (vec (for [id ids
+               :let [space (definitions/space system tenant team-id id)]
+               :when space]
+           (space-view system caller tenant space)))))
+
 (defn list-open-pull-requests
   [ctx {:keys [team-id workflow-id]}]
   (let [system
@@ -220,6 +264,9 @@
                                 [:team-id {:optional true} [:maybe :string]]
                                 [:project-id {:optional true} [:maybe :string]]
                                 [:limit {:optional true} [:maybe :int]]]
+                     :auth roles/people)
+      (edd/reg-query :list-spaces list-spaces
+                     :consumes [:map [:team-id :string]]
                      :auth roles/people)
       (edd/reg-query :get-run get-run
                      :consumes [:map [:run-id uuid?]]
