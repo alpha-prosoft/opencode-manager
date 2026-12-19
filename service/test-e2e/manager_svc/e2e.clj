@@ -1689,6 +1689,74 @@
       (check "team members may work in it" (nil? (get-in (session-of henry session-id) [:ok :open-blocked])))
       (check "tenant admins can stop it" (:ok (stop-session! alice session-id))))))
 
+(def poller-token
+  "The bearer token of acme's API client poller (it/compose.yml)."
+  (or (System/getenv "POLLER_TOKEN") "local-poller-token"))
+
+(defn- api-call
+  [method path token & {:keys [body idempotency-key]}]
+  (let [response
+        (send! (http-client) method (str base-url path)
+               {:body (when body (util/to-json body))
+                :headers (cond-> {}
+                           token (assoc "Authorization" (str "Bearer " token))
+                           idempotency-key (assoc "Idempotency-Key" idempotency-key))})]
+    (assoc response :data (parse (:body response)))))
+
+(defn automation-api
+  "An outside system starts and follows work as an API client of the tenant.
+   The scheduled workspace prompts nobody, so this costs no tokens."
+  [{:keys [alice henry]}]
+  (section "Automation API")
+  (let [start-path
+        "/api/v1/acme/teams/ops/workflows/scheduled-workspace/runs"
+
+        key
+        (str "e2e-" (UUID/randomUUID))
+
+        started
+        (api-call "POST" start-path poller-token :body {:inputs {}} :idempotency-key key)
+
+        run-id
+        (get-in started [:data :run-id])
+
+        again
+        (api-call "POST" start-path poller-token :body {:inputs {}} :idempotency-key key)]
+    (check "an API client starts a run with its bearer token" (and (= 202 (:status started)) run-id) started)
+    (when run-id
+      (track-run! alice (UUID/fromString run-id)))
+    (check "the same Idempotency-Key answers the run it started and starts nothing"
+           (and (= 200 (:status again))
+                (= run-id (get-in again [:data :run-id]))
+                (true? (get-in again [:data :existing])))
+           again)
+    (check "without the token, or with a wrong one, nothing is said"
+           (= [401 401] [(:status (api-call "POST" start-path nil :body {:inputs {}}))
+                         (:status (api-call "POST" start-path "not-the-token" :body {:inputs {}}))]))
+    (check "another tenant's path does not take acme's token"
+           (= 401 (:status (api-call "POST" "/api/v1/globex/teams/research/workflows/workspace/runs" poller-token
+                                     :body {:inputs {}}))))
+    (check "an unknown workflow is refused with the reason"
+           (= 422 (:status (api-call "POST" "/api/v1/acme/teams/ops/workflows/nope/runs" poller-token :body {:inputs {}}))))
+    (when run-id
+      (let [followed
+            (wait-until 300000 #(let [state (api-call "GET" (str "/api/v1/acme/runs/" run-id) poller-token)]
+                                  (when (get-in state [:data :session-id]) state)))
+
+            session-id
+            (get-in followed [:data :session-id])
+
+            run
+            (result henry {:query-id :get-run :run-id (UUID/fromString run-id)})]
+        (check "the client follows its run to its session" (some? session-id) followed)
+        (check "the run is a platform run started through the API by that client"
+               (and (true? (:platform-started run)) (= {:type "api" :client "poller"} (select-keys (:trigger run) [:type :client])))
+               (select-keys run [:platform-started :trigger]))
+        (check "a run it did not start is not found"
+               (= 404 (:status (api-call "GET" (str "/api/v1/acme/runs/" (UUID/randomUUID)) poller-token))))
+        (when session-id
+          (stop-session! alice (UUID/fromString session-id)))))))
+
 (defn administration-actions
   [{:keys [alice bob]}]
   (section "Administration actions")
@@ -2188,6 +2256,7 @@
     (in "Required credentials" required-credentials)
     (in "Team token budget" token-budget)
     (in "Platform-started sessions" platform-started-sessions)
+    (in "Automation API" automation-api)
     (in "Administration actions" administration-actions)
     (in "Usage and metrics" usage-and-metrics)
     (in "Operators and tenants" operators-and-tenants)
