@@ -39,7 +39,8 @@
             [manager-svc.runs.submissions :as submissions]
             [manager-svc.sessions.api :as sessions]
             [manager-svc.time :as time])
-  (:import [java.util.concurrent ExecutorService RejectedExecutionException]))
+  (:import [java.util.concurrent ConcurrentHashMap ExecutorService RejectedExecutionException]
+           [java.util.function Function]))
 
 (def ready-timeout-seconds (* 30 60))
 
@@ -296,33 +297,41 @@
                 (space-teams space) (assoc space-teams-label (space-teams space)))
       :sandbox built})))
 
+(defonce ^:private space-locks
+  (ConcurrentHashMap.))
+
+(defn- space-lock
+  [session-id]
+  (.computeIfAbsent ^ConcurrentHashMap space-locks session-id (reify Function (apply [_ _] (Object.)))))
+
+(defn- ensure-space-session!
+  "The space's session: created by the first run that needs it, given its
+   current configuration when it is stopped and that changed. One run at a
+   time decides, so two runs reaching a new space together never both
+   create it: creating writes the sandbox's files, and writing them again
+   under a server that is starting takes them away from it."
+  [system run space harness session-id]
+  (locking (space-lock session-id)
+    (if-let [existing
+             (sessions/get-session system session-id)]
+      (refresh-space-session! system (:tenant run) space harness existing)
+      (do
+        (check-session-limit! system (:tenant run) (:team space))
+        (create-space-session! system run space harness session-id)))))
+
 (defn- prepare-in-space!
   "Puts the run's files into its own folder of the space's session, which
    is created by the first run that needs it and started again when it
-   stopped. Two runs creating it at once: one wins, the other finds it."
+   stopped."
   [system run workflow space activity]
   (let [session-id
         (space-session-id (:tenant run) space)
 
         harness
         (or (definitions/harness-spec system (:tenant run) (:team space) (:harness space))
-            (throw (permanent (str "Harness " (:harness space) " of space " (:id space) " is missing or invalid"))))
-
-        existing
-        (sessions/get-session system session-id)
-
-        existing?
-        (some? existing)]
-    (if existing?
-      (refresh-space-session! system (:tenant run) space harness existing)
-      (check-session-limit! system (:tenant run) (:team space)))
+            (throw (permanent (str "Harness " (:harness space) " of space " (:id space) " is missing or invalid"))))]
+    (ensure-space-session! system run space harness session-id)
     (handlers/prepare! (run-context system run workflow))
-    (when-not existing?
-      (try
-        (create-space-session! system run space harness session-id)
-        (catch Exception e
-          (when-not (sessions/get-session system session-id)
-            (throw e)))))
     (sessions/hand-over! system session-id)
     (record! system run :record-run-session {:session-id session-id
                                              :interactive (boolean (:interactive activity))

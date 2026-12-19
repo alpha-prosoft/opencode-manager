@@ -803,3 +803,41 @@
               (is
                (thrown? clojure.lang.ExceptionInfo
                         (spaces "mallory"))))))))))
+
+(deftest two-runs-reaching-a-new-space-together-create-it-once
+  (mock/with-mock-dal
+    (f/with-fakes [store]
+      (let [calls
+            (atom [])
+
+            created
+            (atom 0)
+
+            {:keys [ctx system]}
+            (f/env {:runs/scm (fake-scm calls)})
+
+            create!
+            sessions/create-session!
+
+            start!
+            (fn [id]
+              (f/command! ctx "alice" {:cmd-id :start-run :id id
+                                       :attrs {:team-id "alpha" :workflow-id "review-shared"
+                                               :inputs {:pull-request 4}}}))]
+        (with-fakes* (merge (space-opencode calls (atom {}))
+                            {#'sessions/create-session! (fn [system opts]
+                                                          (swap! created inc)
+                                                          (Thread/sleep 200)
+                                                          (create! system opts))})
+          (fn []
+            (start! run-id)
+            (start! other-run-id)
+            (let [passes
+                  (mapv #(future (#'executor/prepare! system (run-state system %))) [run-id other-run-id])]
+              (run! deref passes))
+            (is
+             (= 1
+                @created))
+            (is
+             (= 1
+                (count @store)))))))))
