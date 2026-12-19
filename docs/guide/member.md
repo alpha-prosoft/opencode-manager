@@ -136,7 +136,7 @@ A **workflow** is a piece of work your team has prepared for an agent: review a 
 4. Select **Run**. The run's page opens at once.
 
 <figure markdown>
-![The start dialog. Above the inputs it says where the work happens, whose credentials the agent uses and who will see the session.](img/m12-start-dialog.png){ loading=lazy width="902" }
+![The start dialog. Above the inputs it says where the work happens, whose credentials the agent uses and who will see the session.](img/m12-start-dialog.png){ loading=lazy width="1135" }
 <figcaption>The start dialog. Above the inputs it says where the work happens, whose credentials the agent uses and who will see the session.</figcaption>
 </figure>
 
@@ -206,7 +206,7 @@ A **session** is one sandbox: a locked-down container with OpenCode, your team's
 6. Come back to the session's page to stop, share, rename or delete it.
 
 <figure markdown>
-![Starting a workspace. Shared with decides, before it starts, whether the session is only yours, your team's or visible to the whole tenant.](img/m17-start-session.png){ loading=lazy width="1105" }
+![Starting a workspace. Shared with decides, before it starts, whether the session is only yours, your team's or visible to the whole tenant.](img/m17-start-session.png){ loading=lazy width="1192" }
 <figcaption>Starting a workspace. <strong>Shared with</strong> decides, before it starts, whether the session is only yours, your team's or visible to the whole tenant.</figcaption>
 </figure>
 
@@ -348,7 +348,7 @@ Two lists hold everything you may see, in every team or in the one the team swit
 - **All**: yours, your teams' and those shared with the whole tenant.
 - **Mine**: sessions you own.
 - **Running**: sessions that hold a place in a team's limit right now.
-- A session owned by **Team …** was started by a schedule, a trigger or a team admin; it works with team credentials.
+- A session owned by **Team …** was started by a team admin or by an outside system (a scheduler, a webhook); it works with team credentials.
 
 !!! tip
 

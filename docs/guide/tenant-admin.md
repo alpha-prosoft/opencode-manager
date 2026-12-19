@@ -127,8 +127,13 @@ Mark a credential `"required": true` in `tenant.json` when every person in the t
 </figure>
 
 <figure markdown>
-![Background jobs: the recurring jobs behind workflows that start by themselves, on a schedule or when a new pull request appears, with their last and next run.](img/tn11-background-jobs.png){ loading=lazy width="1200" }
-<figcaption><strong>Background jobs</strong>: the recurring jobs behind workflows that start by themselves, on a schedule or when a new pull request appears, with their last and next run.</figcaption>
+![Configuration: where the tenant's configuration and each team's comes from, the version in use, when it was last checked and whether its sync is in step, failed or stuck. A source that fails says why and keeps its last good version in use. Changes lists every sync that found something new.](img/tn11-configuration.png){ loading=lazy width="1200" }
+<figcaption><strong>Configuration</strong>: where the tenant's configuration and each team's comes from, the version in use, when it was last checked and whether its sync is in step, failed or stuck. A source that fails says why and keeps its last good version in use. <strong>Changes</strong> lists every sync that found something new.</figcaption>
+</figure>
+
+<figure markdown>
+![Background jobs: the platform's own housekeeping (syncing configuration, starting and stopping sessions, advancing runs), each with its state, its last run and how long it took. The platform never decides when a workflow starts: a scheduler outside it does, through the automation API.](img/tn12-background-jobs.png){ loading=lazy width="1200" }
+<figcaption><strong>Background jobs</strong>: the platform's own housekeeping (syncing configuration, starting and stopping sessions, advancing runs), each with its state, its last run and how long it took. The platform never decides when a workflow starts: a scheduler outside it does, through the automation API.</figcaption>
 </figure>
 
 Sandboxes keep running until somebody stops them or their idle timeout passes. **Stop idle sessions in …** on the **Overview** stops, at once, every session of the tenant that has been idle longer than its limit, and reports how many it stopped. Nothing is lost: owners start them again.
