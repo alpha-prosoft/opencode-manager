@@ -65,13 +65,6 @@ spec:
               value: {{ include "opencode-manager.stripCookie" . }}
             - name: MANAGER_STORE
               value: postgres
-            - name: DatabaseEndpoint
-              value: {{ .Values.postgres.serviceName | quote }}
-            - name: DatabasePassword
-              valueFrom:
-                secretKeyRef:
-                  name: {{ .Values.postgres.serviceName }}
-                  key: password
             - name: EDD_POSTGRES_HOST
               value: {{ .Values.postgres.serviceName | quote }}
             - name: EDD_POSTGRES_PASSWORD

@@ -58,11 +58,8 @@ services:
       MANAGER_DOCKER_SHARED_VOLUME: opencode-shared
       MANAGER_STORE: postgres
       MANAGER_DATA_DIR: /data
-      # The database, under both names edd-core reads it by: EDD_POSTGRES_* (newer) and Database* (older).
       EDD_POSTGRES_HOST: postgres
       EDD_POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-no-secret}
-      DatabaseEndpoint: postgres
-      DatabasePassword: ${POSTGRES_PASSWORD:-no-secret}
       # jwt (the default) needs the issuer, audience and keys below; it/compose.yml switches to the
       # password-free test login for local development.
       MANAGER_AUTH_MODE: ${MANAGER_AUTH_MODE:-jwt}
