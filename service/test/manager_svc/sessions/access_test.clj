@@ -166,3 +166,38 @@
       (is
        (= {:tenant "acme" :team-id "alpha" :user "bob"}
           @asked)))))
+
+(deftest a-space-the-tenant-opens-to-teams-is-theirs-to-see-and-work-in
+  (with-credentials
+    (let [system
+          (fixtures/system)
+
+          space
+          (assoc session :sub "platform" :visibility :team :labels {:space "reviews" :space-teams "beta"})
+
+          every-team
+          (assoc-in space [:labels :space-teams] "*")
+
+          team-space
+          (assoc space :labels {:space "reviews"})
+
+          who
+          ["carol" "dave" "mallory" "gina"]]
+      (testing "members of the host team and of the teams it is opened to, nobody else"
+        (is
+         (= {"carol" true "dave" true "mallory" false "gina" false}
+            (by-person #(access/can-view? system space %) who)))
+        (is
+         (= {"carol" nil "dave" nil "mallory" :team-only "gina" :hidden}
+            (by-person #(access/open-blocked system space %) who))))
+      (testing "opened to every team, anyone with a team"
+        (is
+         (= {"carol" true "dave" true "mallory" false "gina" false}
+            (by-person #(access/can-view? system every-team %) who))))
+      (testing "a team's own space stays the team's"
+        (is
+         (= {"carol" true "dave" false}
+            (by-person #(access/can-view? system team-space %) ["carol" "dave"])))
+        (is
+         (= :team-only
+            (access/open-blocked system (assoc team-space :visibility :tenant) (fixtures/person "dave"))))))))

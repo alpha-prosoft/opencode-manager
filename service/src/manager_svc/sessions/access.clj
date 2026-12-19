@@ -8,7 +8,8 @@
    Sessions a platform run started work with their team's credentials, so
    only the team's members (and tenant admins) may work in them, however
    widely they are shared; others may look at them."
-  (:require [clojure.tools.logging :as log]
+  (:require [clojure.string :as string]
+            [clojure.tools.logging :as log]
             [manager-svc.auth :as auth]
             [manager-svc.credentials.api :as credentials]
             [manager-svc.errors :as errors]
@@ -59,6 +60,19 @@
   [viewer session]
   (roles/same-tenant? viewer (:tenant session)))
 
+(defn- space-member?
+  "True for a member of a team the session's space is opened to: a space of
+   the tenant says which teams share it (label :space-teams, their ids or
+   * for every team of the tenant)."
+  [viewer session]
+  (when-let [teams
+             (get-in session [:labels :space-teams])]
+    (let [mine
+          (roles/claimed-team-ids viewer (:tenant session))]
+      (boolean (if (= "*" teams)
+                 (seq mine)
+                 (some mine (string/split teams #",")))))))
+
 (defn can-view?
   "Nothing is visible across tenants."
   [_system session who]
@@ -71,7 +85,8 @@
          (or (owner? viewer session)
              (= :tenant (:visibility session))
              (= :admin role)
-             (and (some? role) (= :team (:visibility session)))))))
+             (and (= :team (:visibility session))
+                  (or (some? role) (true? (space-member? viewer session))))))))
 
 (defn visible-to
   "The sessions of rows who may see."
@@ -118,7 +133,8 @@
 (defn- team-only?
   [viewer session]
   (and (platform-owned? session)
-       (nil? (role viewer session))))
+       (nil? (role viewer session))
+       (not (space-member? viewer session))))
 
 (defn open-blocked
   "Why the viewer may not work in the live session, or nil when they may."

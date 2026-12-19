@@ -164,7 +164,7 @@ How a space behaves:
 - Token usage is recorded for the space's session as a whole, not per run.
 - The space's configuration is written when its session is created. After changing its harness or the agents of its workflows, delete the space's session; the next run creates it anew.
 
-Use no space when runs must not see each other: then every run has its own sandbox.
+Use no space when runs must not see each other: then every run has its own sandbox. A space several teams share is declared by the tenant: see [`tenant.json` spaces](tenant-json.md#spaces).
 
 ## required_credentials
 

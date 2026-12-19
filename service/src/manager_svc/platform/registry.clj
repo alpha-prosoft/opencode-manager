@@ -342,17 +342,20 @@
              " only has personal values; let the tenant or team provide it too (provided_by)")))))
 
 (defn- check-space
-  "A workflow runs in a space of its team, on the space's harness."
-  [team workflow]
+  "A workflow runs in a space of its team, on the space's harness, or in
+   one the tenant opens to the team, which runs on its own team's harness
+   whatever the workflow names."
+  [platform team workflow]
   (when-let [space-id
              (:space workflow)]
     (let [space
-          (some #(when (= space-id (:id %)) %) (:spaces team))]
+          (spec/space-of platform team space-id)]
       (cond
         (nil? space)
-        [(str "space " space-id " is not in the team's team.json spaces")]
+        [(str "space " space-id " is neither in the team's team.json spaces nor a space the tenant opens to team "
+              (:id team))]
 
-        (not= (:harness space) (:harness workflow))
+        (and (= :team (:level space)) (not= (:harness space) (:harness workflow)))
         [(str "space " space-id " runs on harness " (:harness space) "; set the workflow's harness to it")]))))
 
 (defn- check-review-source
@@ -416,7 +419,7 @@
                                 (check-ci platform team loaded options delivery)
                                 grant-errors
                                 (check-automation platform loaded workflow used)
-                                (check-space team workflow)
+                                (check-space platform team workflow)
                                 (check-review-source workflow options)))})))))
 
 (defn- check-workflow

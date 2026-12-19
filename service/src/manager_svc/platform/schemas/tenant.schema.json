@@ -728,6 +728,73 @@
           "description": "Teams the client may start work in"
         }
       }
+    },
+    "TenantSpace": {
+      "additionalProperties": false,
+      "title": "TenantSpace",
+      "type": "object",
+      "required": [
+        "id",
+        "team",
+        "harness"
+      ],
+      "description": "A shared OpenCode server several teams use: the server of one team, opened to the teams named",
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "default": "",
+          "title": "Name",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "team": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "title": "Team",
+          "type": "string",
+          "description": "The team whose server it is: its harness, its and the tenant's credential values, its session limit"
+        },
+        "harness": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "title": "Harness",
+          "type": "string",
+          "description": "A harness of that team"
+        },
+        "teams": {
+          "anyOf": [
+            {
+              "const": "*",
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "default": "*",
+          "title": "Teams",
+          "description": "The teams whose workflows may run in the space and whose members may work in it"
+        },
+        "visibility": {
+          "default": "tenant",
+          "enum": [
+            "team",
+            "tenant"
+          ],
+          "title": "Visibility",
+          "type": "string",
+          "description": "team: only members of the space's teams see it; tenant: everyone in the tenant sees it"
+        }
+      }
     }
   },
   "additionalProperties": false,
@@ -799,6 +866,15 @@
       "title": "Api Clients",
       "type": "array",
       "description": "Systems that start work through the API (schedulers, CI)"
+    },
+    "spaces": {
+      "items": {
+        "$ref": "#/$defs/TenantSpace"
+      },
+      "title": "Spaces",
+      "type": "array",
+      "default": [],
+      "description": "Shared OpenCode servers several teams use"
     },
     "teams": {
       "default": [],

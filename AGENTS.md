@@ -354,8 +354,14 @@ lives in its own folder; it finds its conversation again by title (`executor/spa
 instead of session labels, prompts with its workflow's agent, and is never the reason the session stops. The
 result tools on such a server take `run` (`tools/naming-the-run`; `submit!` accepts only a run whose session
 this is). The registry refuses a workflow whose space the team doesn't have or whose harness isn't the
-space's (`registry/check-space`). LLM usage of a space is recorded per session, without a run. Not there yet:
-tenant-level spaces, a named host, rebuilding the sandbox when its configuration changes.
+space's (`registry/check-space`). LLM usage of a space is recorded per session, without a run. The tenant
+opens a team's space to other teams in `tenant.json` `spaces [{id name description team harness teams
+visibility}]`: `spec/space-of` (facade `platform.api/space`) answers the space a team's workflow names, its
+own first (`:level :team`), else the tenant's (`:level :tenant`, `:team` the host). Such a space has one
+session of the host team (`executor/space-session-id tenant space`), built from the host's harness with every
+member team's agents as `<team>-<agent>` (`executor/space-agent-id`), so runs of other teams work with the
+host team's and the tenant's credential values; its label `:space-teams` (ids or `*`) lets those teams'
+members see and work in it (`sessions.access/space-member?`). Not there yet: a named host.
 
 **Sessions** always belong to a team (`:tenant`, `:team-id`). Visibility is `:private` (owner), `:team` or
 `:tenant` (everyone in the tenant). Sessions started by webhooks, the automation API or `:start-team-session` are owned by

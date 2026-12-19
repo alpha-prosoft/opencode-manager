@@ -311,6 +311,19 @@
    [:secret secret-name]
    (defaulted :teams "*" team-scope)))
 
+(def tenant-space
+  "A space several teams share: the server of one team (its harness, its
+   and the tenant's credential values) that the tenant opens to the teams
+   it names. Their workflows name it like a space of their own."
+  (closed
+   [:id identifier]
+   (defaulted :name "" string?)
+   (defaulted :description "" string?)
+   [:team identifier]
+   [:harness identifier]
+   (defaulted :teams "*" team-scope)
+   (defaulted :visibility :tenant (enum :team :tenant))))
+
 (def tenant-spec
   (closed
    (defaulted :version 1 [:= 1])
@@ -320,6 +333,7 @@
    (defaulted :credentials [] [:vector credential-spec])
    (defaulted :mcp-servers [] [:vector mcp-server])
    (defaulted :api-clients [] [:vector api-client])
+   (defaulted :spaces [] [:vector tenant-space])
    (defaulted :teams [] [:vector team-entry])))
 
 (def team-llm-connection
@@ -503,6 +517,18 @@
   [scope team-id]
   (or (= "*" scope) (boolean (some #{team-id} scope))))
 
+(defn space-of
+  "The space a team's workflow names: the team's own ({:level :team}), else
+   one the tenant opens to the team ({:level :tenant}); :team is the team
+   whose server it is. nil when the team has no such space."
+  [platform team space-id]
+  (when space-id
+    (or (some #(when (= space-id (:id %)) (assoc % :team (:id team) :level :team)) (:spaces team))
+        (some #(when (and (= space-id (:id %))
+                          (or (= (:id team) (:team %)) (in-scope? (:teams %) (:id team))))
+                 (assoc % :level :tenant))
+              (:spaces platform)))))
+
 (defn credential
   [platform credential-id]
   (rows/by-id (:credentials platform) credential-id))
@@ -544,7 +570,8 @@
                            ["llm connection" (map :id (:llm-connections platform))]
                            ["credential" (map :id (:credentials platform))]
                            ["MCP server" (map :id (:mcp-servers platform))]
-                           ["API client" (map :id (:api-clients platform))]]
+                           ["API client" (map :id (:api-clients platform))]
+                           ["space" (map :id (:spaces platform))]]
               :let [repeated (duplicates ids)]
               :when (seq repeated)]
           (str "duplicate " label " ids: " (vec repeated)))
@@ -583,8 +610,14 @@
         (for [[index declared] (map-indexed vector (:credentials platform))
               :let [test (:test declared)]
               :when (and test (= (boolean (:url test)) (boolean (:mcp-tool test))))]
-          (str "credentials." index ".test: set exactly one of url or mcp_tool"))]
-    (vec (concat test-errors duplicate-errors reserved-errors server-errors personal-errors required-errors))))
+          (str "credentials." index ".test: set exactly one of url or mcp_tool"))
+
+        space-errors
+        (for [{:keys [id team]} (:spaces platform)
+              :when (not (some #(= team (:id %)) (:teams platform)))]
+          (str "space " id ": team " team " is not a team of the tenant"))]
+    (vec (concat test-errors duplicate-errors reserved-errors server-errors personal-errors required-errors
+                 space-errors))))
 
 (defn- prompt-errors
   [agent]

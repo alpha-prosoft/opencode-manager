@@ -88,6 +88,22 @@
   [system tenant team-id]
   (some->> (team-state system tenant team-id) (team-entry system tenant)))
 
+(defn space
+  "The space a workflow of team-id names: its team's own ({:level :team}),
+   else one the tenant opens to the team ({:level :tenant}); :team is the
+   team whose server it is. nil when the team has no such space."
+  [system tenant team-id space-id]
+  (spec/space-of (tenant-spec system tenant) (team system tenant team-id) space-id))
+
+(defn space-teams
+  "Ids of the teams whose workflows may run in a space as `space` answers it."
+  [system tenant {:keys [level] host :team scope :teams}]
+  (if (= :tenant level)
+    (vec (distinct (cons host (for [{:keys [id]} (teams system tenant)
+                                    :when (spec/in-scope? scope id)]
+                                id))))
+    [host]))
+
 (defn team-name
   "What people call a team: its name, else its id."
   [team]

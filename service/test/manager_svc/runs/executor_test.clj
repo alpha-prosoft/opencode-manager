@@ -705,3 +705,19 @@
                (= [true true]
                   [(contains? (get-in (tools/naming-the-run (first tools/tools)) [:inputSchema :properties]) :run)
                    (some? (some #{"run"} (get-in (tools/naming-the-run (first tools/tools)) [:inputSchema :required])))])))))))))
+
+(deftest a-space-of-the-tenant-has-one-session-and-names-agents-by-team
+  (let [shared
+        {:id "reviews" :level :tenant :team "alpha"}
+
+        own
+        {:id "reviews" :level :team :team "alpha"}]
+    (is
+     (= (executor/space-session-id "acme" "alpha" "reviews")
+        (executor/space-session-id "acme" own)))
+    (is
+     (not= (executor/space-session-id "acme" own)
+           (executor/space-session-id "acme" shared)))
+    (is
+     (= ["beta-reviewer" "reviewer"]
+        [(executor/space-agent-id shared "beta" "reviewer") (executor/space-agent-id own "alpha" "reviewer")]))))

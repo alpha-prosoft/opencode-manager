@@ -1149,7 +1149,8 @@
        (= [{:id "reviews" :name "Code review" :description "" :harness "h" :visibility :team}]
           (:spaces (api/team system "acme" "team"))))
       (is
-       (some-error? "space nope is not in the team's team.json spaces" (f/errors-of system :workflows "elsewhere")))
+       (some-error? "space nope is neither in the team's team.json spaces nor a space the tenant opens to team team"
+                    (f/errors-of system :workflows "elsewhere")))
       (is
        (some-error? "space reviews runs on harness h" (f/errors-of system :workflows "mismatch"))))))
 
@@ -1270,3 +1271,47 @@
       (is
        (= "first"
           (:defined-by (spec/credential (api/tenant-spec system "acme") "TOOL_TOKEN")))))))
+
+(deftest the-tenant-opens-a-teams-space-to-other-teams
+  (mock/with-mock-dal
+    (let [roots
+          (support/temp-dir)
+
+          guest
+          (fn [space]
+            {:type "inline"
+             :definitions {:agents {:a f/agent-spec}
+                           :harnesses {:own f/harness}
+                           :workflows {:w (assoc workflow :harness "own" :space space)}}})
+
+          tenant-json
+          (assoc (f/tenant-json roots)
+                 :spaces [{:id "reviews" :name "Code review" :team "team" :harness "h" :teams ["guest"]}]
+                 :teams [{:id "team" :name "Team" :repository {:url (f/file-url (io/file roots "team"))}}
+                         {:id "guest" :name "Guest" :repository (guest "reviews")}
+                         {:id "stranger" :name "Stranger" :repository (guest "reviews")}])
+
+          {:keys [system]}
+          (f/build! roots tenant-json
+                    {"agents/a.json" f/agent-spec
+                     "harnesses/h.json" f/harness
+                     "workflows/w.json" (assoc workflow :space "reviews")})
+
+          errors
+          (fn [team-id]
+            (:errors (first (api/definitions system "acme" team-id :workflows))))]
+      (is
+       (= [[] []]
+          [(errors "team") (errors "guest")]))
+      (is
+       (some-error? "nor a space the tenant opens to team stranger" (errors "stranger")))
+      (is
+       (= {:level :tenant :team "team" :harness "h" :teams ["guest"]}
+          (select-keys (api/space system "acme" "guest" "reviews") [:level :team :harness :teams])))
+      (is
+       (= ["team" "guest"]
+          (api/space-teams system "acme" (api/space system "acme" "guest" "reviews"))))
+      (testing "a space names a team of the tenant"
+        (is
+         (some-error? "space reviews: team nope is not a team of the tenant"
+                      (:errors (spec/parse-tenant (assoc-in tenant-json [:spaces 0 :team] "nope")))))))))

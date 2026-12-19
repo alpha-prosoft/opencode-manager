@@ -79,18 +79,36 @@
    tell from the call which run a result is for."
   "This is run %s. When you call `%s`, pass \"run\": \"%s\" with your result.")
 
+(def space-teams-label
+  "Session label of a space the tenant opens to several teams: their ids,
+   comma separated, or * for every team. Their members may work in it."
+  :space-teams)
+
 (defn space-session-id
-  "The one session of a team's space, whatever run reaches it first."
-  [tenant team-id space-id]
-  (uuid/named (str "space-session:" tenant "/" team-id "/" space-id)))
+  "The one session of a space, whatever run reaches it first: of a team's
+   space, or of one the tenant opens to several teams."
+  ([tenant team-id space-id]
+   (uuid/named (str "space-session:" tenant "/" team-id "/" space-id)))
+  ([tenant {:keys [id level] host :team}]
+   (if (= :tenant level)
+     (uuid/named (str "space-session:" tenant "//" id))
+     (space-session-id tenant host id))))
 
 (defn run-session-id
   "The session a run works in: its space's shared one, else its own."
-  [run workflow]
-  (if-let [space-id
-           (:space workflow)]
-    (space-session-id (:tenant run) (:team-id run) space-id)
+  [system run workflow]
+  (if-let [space
+           (definitions/space system (:tenant run) (:team-id run) (:space workflow))]
+    (space-session-id (:tenant run) space)
     (session-id-for (:id run))))
+
+(defn space-agent-id
+  "What a workflow's agent is called on a shared server: its id, or with
+   its team in front where several teams' agents meet."
+  [space team-id agent-id]
+  (if (= :tenant (:level space))
+    (str team-id "-" agent-id)
+    agent-id))
 
 (defn run-directory
   "A run's own folder in a shared session's workspace, below root."
@@ -138,7 +156,7 @@
 (defn run-context
   [system run workflow]
   (let [session-id
-        (or (:session-id run) (run-session-id run workflow))
+        (or (:session-id run) (run-session-id system run workflow))
 
         session
         (when (:session-id run)
@@ -212,18 +230,27 @@
 
 (defn- space-agents
   "{agent-id {:agent :prompt}} of every workflow that runs in the space."
-  [system tenant team-id space-id]
+  [system tenant space]
   (into (array-map)
-        (for [workflow (definitions/space-workflows system tenant team-id space-id)
+        (for [{:keys [team-id workflow]} (definitions/space-workflows system tenant space)
               :let [agent (definitions/agent-spec system tenant team-id (:agent workflow))]
               :when agent]
-          [(:agent workflow) {:agent agent
-                              :prompt (agent-prompt system tenant team-id agent (:options workflow))}])))
+          [(space-agent-id space team-id (:agent workflow))
+           {:agent agent
+            :prompt (agent-prompt system tenant team-id agent (:options workflow))}])))
+
+(defn- space-teams
+  [{:keys [level teams]}]
+  (when (= :tenant level)
+    (if (= "*" teams) "*" (string/join "," teams))))
 
 (defn- create-space-session!
-  [system {:keys [tenant team-id]} space harness session-id]
+  [system {:keys [tenant]} space harness session-id]
   (let [settings
-        (:settings system)]
+        (:settings system)
+
+        team-id
+        (:team space)]
     (sessions/create-session!
      system
      {:id session-id
@@ -235,27 +262,32 @@
       :visibility (keyword (or (:visibility space) "team"))
       :tenant tenant
       :team-id team-id
-      :labels {space-label (:id space)}
+      :labels (cond-> {space-label (:id space)}
+                (space-teams space) (assoc space-teams-label (space-teams space)))
       :sandbox (sandbox/space-sandbox system
                                       {:session-id session-id
                                        :tenant tenant
                                        :team-id team-id
                                        :team (definitions/team system tenant team-id)
                                        :harness harness
-                                       :agents (space-agents system tenant team-id (:id space))})})))
+                                       :agents (space-agents system tenant space)})})))
 
 (defn- prepare-in-space!
   "Puts the run's files into its own folder of the space's session, which
    is created by the first run that needs it and started again when it
    stopped. Two runs creating it at once: one wins, the other finds it."
-  [system run workflow space harness activity]
+  [system run workflow space activity]
   (let [session-id
-        (run-session-id run workflow)
+        (space-session-id (:tenant run) space)
+
+        harness
+        (or (definitions/harness-spec system (:tenant run) (:team space) (:harness space))
+            (throw (permanent (str "Harness " (:harness space) " of space " (:id space) " is missing or invalid"))))
 
         existing?
         (some? (sessions/get-session system session-id))]
     (when-not existing?
-      (check-session-limit! system (:tenant run) (:team-id run)))
+      (check-session-limit! system (:tenant run) (:team space)))
     (handlers/prepare! (run-context system run workflow))
     (when-not existing?
       (try
@@ -300,7 +332,7 @@
 
         _
         (when (and (:space workflow) (nil? space))
-          (throw (permanent (str "Space " (:space workflow) " is not in the team's configuration"))))
+          (throw (permanent (str "Space " (:space workflow) " is neither the team's nor one the tenant opens to it"))))
 
         session-id
         (session-id-for (:id run))
@@ -309,7 +341,7 @@
         (when-not space
           (sessions/get-session system session-id))]
    (if space
-    (prepare-in-space! system run workflow space harness activity)
+    (prepare-in-space! system run workflow space activity)
     (do
     (when-not existing
       (check-session-limit! system tenant team-id)
@@ -463,7 +495,10 @@
             (if (:space workflow)
               (opencode/prompt-async! base-url password conversation (str sandbox/provider-id "/" model)
                                       (prompt-in-space text run (:result-tool (platform/activity system (:activity run))))
-                                      (:agent workflow))
+                                      (space-agent-id (definitions/space system (:tenant run) (:team-id run)
+                                                                         (:space workflow))
+                                                      (:team-id run)
+                                                      (:agent workflow)))
               (opencode/prompt-async! base-url password conversation (str sandbox/provider-id "/" model) text)))
           (record! system run :record-run-conversation {:conversation conversation :model model})
           (when (:interactive run)

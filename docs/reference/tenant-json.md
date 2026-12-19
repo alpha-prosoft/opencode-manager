@@ -18,6 +18,7 @@ This page is for tenant admins. It lists every field of `tenant.json`, the file 
 | `mcp_servers` | list of [MCP servers](#mcp_servers) | `[]` | Tool servers run behind the platform's gateway. |
 | `secret_hosts` | object: secret name → list of hosts | `{}` | For each secret, the hosts it may be sent to in Git checkouts. |
 | `api_clients` | list of [API clients](#api_clients) | `[]` | Systems that start work through the [automation API](api.md). |
+| `spaces` | list of [spaces](#spaces) | `[]` | Shared OpenCode servers several teams use. |
 | `teams` | list of [teams](#teams) | `[]` | The tenant's teams and their repositories. |
 
 A minimal valid file:
@@ -171,6 +172,34 @@ A system that starts runs through the [automation API](api.md) with a bearer tok
 | `name` | string | `""` | Shown in the UI. |
 | `secret` | secret name | required | The tenant secret holding the client's token. |
 | `teams` | `"*"` or list of team ids | `"*"` | The teams the client may start work in. |
+
+## spaces
+
+A team declares a [space](team-json.md#spaces) for itself. Here the tenant opens one to several teams: the server of one team that other teams' workflows work on as well.
+
+| Field | Type | Default | Meaning |
+|---|---|---|---|
+| `id` | [identifier](#identifiers) | required | What workflows name: `"space": "code-review"`. |
+| `name` | string | the id | The name of the space's session. |
+| `description` | string | `""` | Shown with the session. |
+| `team` | team id | required | The team whose server it is. |
+| `harness` | harness id | required | A harness of that team, which the server is built from. |
+| `teams` | `"*"` or list of team ids | `"*"` | The teams whose workflows may run in the space, besides its own team. |
+| `visibility` | `team` or `tenant` | `tenant` | `team`: only members of the space's teams see it. `tenant`: everyone in the tenant does. |
+
+```json
+"spaces": [
+  { "id": "code-review", "name": "Code review", "team": "devops", "harness": "review", "teams": ["payments", "ops"] }
+]
+```
+
+What this decides, and it is the tenant admin's decision:
+
+- Every run in the space works on the one server of `team`, with that team's harness and with that team's and the tenant's credential values, whichever team's workflow started it. Open a space only to teams that may work with those values.
+- Members of the space's teams may open it and work in it, and see every conversation in it.
+- Each team's workflows keep their own agent and prompt; on the server an agent is called `<team>-<agent>`. A workflow's own `harness` is not used in such a space.
+- It counts as one running session of `team`.
+- A team's own space with the same id wins for that team's workflows.
 
 ## teams
 
