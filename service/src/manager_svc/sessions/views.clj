@@ -18,7 +18,7 @@
            (select-keys session aggregate/record-keys)
            {:last-activity-at (live/last-activity system session)
             :status (live/status statuses session)
-            :url (links/session-url (:settings system) (:id session))
+            :url (links/session-url (:settings system) session)
             :open-url (links/entry-path session)
             :is-owner (= (:username viewer) (:sub session))
             :can-manage (access/can-manage? system session viewer)

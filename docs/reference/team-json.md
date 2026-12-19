@@ -158,7 +158,7 @@ How a space behaves:
 
 - It is a team session. The platform owns it and it works with the team's and the tenant's credential values, never a person's, whoever started the run.
 - The first run that needs it creates and starts it. It stops when idle, like any session, and the next run starts it again. It is one running session of the team, however many runs work in it.
-- Its address stays the same: the session's id is derived from the tenant, the team and the space.
+- Its address stays the same and can be read: `<space>--<team>--<tenant>.<domain>`, for example `code-review--devops--acme.opencode.example.com` (a space of the tenant: `<space>--<tenant>.<domain>`). It also answers on its session id's host like every session. A name longer than 63 characters gets only the latter.
 - Its configuration holds the agent of every workflow that names the space; each run's conversation is answered by its own workflow's agent.
 - The server can't tell from a call which run a result belongs to, so the agent is told its run's id and passes it when it submits the result.
 - Token usage is recorded for the space's session as a whole, not per run.

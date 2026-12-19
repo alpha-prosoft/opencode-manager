@@ -2,10 +2,17 @@
   "Hosts, URLs and keys of a session. A session lives on its own subdomain
    <id>.<domain>. Its OpenCode server password and the keys its sandbox
    presents to the platform's gateways are derived from the id
-   (manager-svc.signing/derived-key), one per purpose."
+   (manager-svc.signing/derived-key), one per purpose.
+
+   The session of a space also answers on a host people can read and keep:
+   <space>--<team>--<tenant>.<domain>, or <space>--<tenant>.<domain> for a
+   space of the tenant. Nothing is looked up for it: a space's session id
+   is derived from those names (space-session-id), so the host says which
+   session it is, and the session is checked like any other."
   (:require [clojure.string :as string]
             [manager-svc.config :as config]
             [manager-svc.opencode :as opencode]
+            [lambda.uuid :as uuid]
             [manager-svc.signing :as signing])
   (:import [java.net URLEncoder]
            [java.nio.charset StandardCharsets]
@@ -22,9 +29,47 @@
     (string? value) (try (UUID/fromString value) (catch IllegalArgumentException _ nil))
     :else nil))
 
+(def host-separator
+  "--")
+
+(def max-host-label
+  63)
+
+(defn space-session-id
+  "The one session of a space: of a team's, or (team-id nil) of one the
+   tenant opens to several teams."
+  [tenant team-id space-id]
+  (uuid/named (str "space-session:" tenant "/" team-id "/" space-id)))
+
+(defn space-host-label
+  "The readable host label of a space's session, or nil when the session is
+   no space or its names don't make one (too long, or holding the separator)."
+  [{:keys [tenant team-id labels]}]
+  (when-let [space
+             (:space labels)]
+    (let [parts
+          (if (:space-teams labels) [space tenant] [space team-id tenant])
+
+          label
+          (string/join host-separator parts)]
+      (when (and (every? #(and (string? %) (seq %) (not (string/includes? % host-separator))) parts)
+                 (<= (count label) max-host-label))
+        label))))
+
+(defn session-host
+  "The host people reach a session at: a space's readable one, else its id's."
+  [settings session]
+  (if-let [label
+           (space-host-label session)]
+    (str label "." (:domain settings))
+    (config/session-host settings (:id session))))
+
 (defn session-url
-  [settings session-id]
-  (config/public-url settings (config/session-host settings session-id)))
+  "The public URL of a session, given the session or only its id."
+  [settings session]
+  (config/public-url settings (if (map? session)
+                                (session-host settings session)
+                                (config/session-host settings session))))
 
 (defn manager-url
   [settings path]
@@ -62,7 +107,16 @@
         suffix
         (str "." (string/lower-case (:domain settings)))]
     (when (string/ends-with? hostname suffix)
-      (parse-id (subs hostname 0 (- (count hostname) (count suffix)))))))
+      (let [label
+            (subs hostname 0 (- (count hostname) (count suffix)))
+
+            [space & more]
+            (string/split label (re-pattern host-separator))]
+        (or (parse-id label)
+            (case (count more)
+              2 (space-session-id (second more) (first more) space)
+              1 (space-session-id (first more) nil space)
+              nil))))))
 
 (defn secret-key
   "The session's OpenCode server password."

@@ -60,9 +60,10 @@
         (strip-cookie-middleware settings)
 
         session-routers
-        (for [{:keys [id]} sessions]
+        (for [{:keys [id alias]} sessions]
           [(str "session-" id)
-           {"rule" (str "Host(`" id "." domain "`)")
+           {"rule" (str "Host(`" id "." domain "`)"
+                        (when alias (str " || Host(`" alias "." domain "`)")))
             "entryPoints" entrypoints
             "priority" session-priority
             "middlewares" [middleware strip]
@@ -127,13 +128,14 @@
     gateway-section-name (assoc "sectionName" gateway-section-name)))
 
 (defn http-route
-  [settings {:keys [id]}]
+  [settings {:keys [id alias]}]
   {"apiVersion" (str route-group "/" route-version)
    "kind" "HTTPRoute"
    "metadata" {"name" (backend/resource-name id)
                "labels" {backend/label-session (str id)}}
    "spec" {"parentRefs" [(parent-ref settings)]
-           "hostnames" [(str id "." (:domain settings))]
+           "hostnames" (cond-> [(str id "." (:domain settings))]
+                         alias (conj (str alias "." (:domain settings))))
            "rules" [{"filters" [{"type" "ExtensionRef"
                                  "extensionRef" {"group" "traefik.io"
                                                  "kind" "Middleware"

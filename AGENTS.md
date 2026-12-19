@@ -364,7 +364,11 @@ its sandbox was built from (label `:space-version`, `executor/sandbox-version`);
 with another one gives it the new sandbox (`sessions.api/replace-sandbox!`, container made anew), a running
 space keeps what it started with. Member teams' agents are named `<team>-<agent>`, so runs of other teams work with the
 host team's and the tenant's credential values; its label `:space-teams` (ids or `*`) lets those teams'
-members see and work in it (`sessions.access/space-member?`). Not there yet: a named host.
+members see and work in it (`sessions.access/space-member?`). A space's session also answers on
+`<space>--<team>--<tenant>.<domain>` (a tenant space: `<space>--<tenant>`): `sessions.links/space-host-label`
+names it, the routers add it as a second host of the session's route, and `links/session-id-from-host` turns
+it back into the session id by deriving it (`links/space-session-id`), so no table of names exists and the
+gateway checks the session as it checks any.
 
 **Sessions** always belong to a team (`:tenant`, `:team-id`). Visibility is `:private` (owner), `:team` or
 `:tenant` (everyone in the tenant). Sessions started by webhooks, the automation API or `:start-team-session` are owned by

@@ -110,6 +110,12 @@
     (records/kick-lifecycle!)
     (get-session system session-id)))
 
+(defn space-session-id
+  "The one session of a space: of a team's, or (team-id nil) of one the
+   tenant opens to several teams."
+  [tenant team-id space-id]
+  (links/space-session-id tenant team-id space-id))
+
 (defn replace-sandbox!
   "Gives a stopped session another sandbox: its files are written anew and
    its container is made again at the next start. Answers false, changing

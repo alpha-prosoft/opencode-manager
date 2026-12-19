@@ -1,7 +1,7 @@
 (ns manager-svc.runs.model
   "Run statuses and the shapes the UI reads (Run, RunOutcome, RunDetail in
    manager/ui/src/api.ts, kebab-case)."
-  (:require [lambda.uuid :as uuid]))
+  (:require [manager-svc.sessions.api :as sessions]))
 
 (def active-statuses
   [:queued :preparing :running :awaiting-result :finalizing :following-ci])
@@ -115,8 +115,6 @@
   "The one session of a space, whatever run reaches it first: of a team's
    space, or of one the tenant opens to several teams."
   ([tenant team-id space-id]
-   (uuid/named (str "space-session:" tenant "/" team-id "/" space-id)))
+   (sessions/space-session-id tenant team-id space-id))
   ([tenant {:keys [id level] host :team}]
-   (if (= :tenant level)
-     (uuid/named (str "space-session:" tenant "//" id))
-     (space-session-id tenant host id))))
+   (sessions/space-session-id tenant (when-not (= :tenant level) host) id)))

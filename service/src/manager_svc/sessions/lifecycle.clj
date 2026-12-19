@@ -13,6 +13,7 @@
             [manager-svc.runs.api :as runs]
             [manager-svc.sessions.access :as access]
             [manager-svc.sessions.backend :as backend]
+            [manager-svc.sessions.links :as links]
             [manager-svc.sessions.live :as live]
             [manager-svc.sessions.records :as records]
             [manager-svc.sessions.routing :as routing]
@@ -121,7 +122,11 @@
     (when (or (not= ids synced-ids)
               (nil? synced-at)
               (> (- now synced-at) route-resync-ms))
-      (routing/sync-routes! (:sessions/routes system) (sort-by str (map (fn [id] {:id id}) ids)))
+      (routing/sync-routes! (:sessions/routes system)
+                            (sort-by (comp str :id)
+                                     (for [row rows]
+                                       (cond-> {:id (:id row)}
+                                         (links/space-host-label row) (assoc :alias (links/space-host-label row))))))
       (swap! state assoc :routes {:synced-ids ids :synced-at now}))))
 
 (defn- pending?

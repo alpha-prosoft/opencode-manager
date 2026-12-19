@@ -109,3 +109,48 @@
     (is
      (= "/L3Nlc3Npb24vd29ya3NwYWNl"
         (links/open-path {:labels {}})))))
+
+(deftest a-space-answers-on-a-host-people-can-read
+  (let [settings
+        (assoc (settings) :public-scheme "https" :public-port nil)
+
+        team-space
+        {:id (links/space-session-id "acme" "alpha" "reviews") :tenant "acme" :team-id "alpha"
+         :labels {:space "reviews"}}
+
+        tenant-space
+        {:id (links/space-session-id "acme" nil "reviews") :tenant "acme" :team-id "alpha"
+         :labels {:space "reviews" :space-teams "beta"}}]
+    (is
+     (= ["https://reviews--alpha--acme.example.test" "https://reviews--acme.example.test"]
+        [(links/session-url settings team-space) (links/session-url settings tenant-space)]))
+    (testing "the host says which session it is, and no other"
+      (is
+       (= [(:id team-space) (:id tenant-space)]
+          [(links/session-id-from-host settings "reviews--alpha--acme.example.test")
+           (links/session-id-from-host settings "Reviews--Acme.example.test:8443")]))
+      (is
+       (not= (:id team-space)
+             (links/session-id-from-host settings "reviews--beta--acme.example.test")))
+      (is
+       (nil? (links/session-id-from-host settings "a--b--c--d.example.test"))))
+    (testing "a session that is no space, or whose names don't fit a host label, keeps its id's host"
+      (is
+       (= (str "https://" session-id ".example.test")
+          (links/session-url settings {:id session-id :tenant "acme" :team-id "alpha" :labels {}})))
+      (is
+       (nil? (links/space-host-label (assoc-in team-space [:labels :space] (apply str (repeat 60 "x"))))))
+      (is
+       (nil? (links/space-host-label (assoc team-space :team-id "a--b")))))
+    (testing "the proxy routes both hosts to the session"
+      (let [provider
+            (routing/create settings (:sessions/backend (fixtures/system)))]
+        (routing/sync-routes! provider [{:id (:id team-space) :alias "reviews--alpha--acme"}])
+        (is
+         (= (str "Host(`" (:id team-space) ".example.test`) || Host(`reviews--alpha--acme.example.test`)")
+            (get-in (yaml/parse-string (slurp (:traefik-dynamic-file settings)) :keywords false)
+                    ["http" "routers" (str "session-" (:id team-space)) "rule"]))))
+      (is
+       (= [(str (:id team-space) ".example.test") "reviews--alpha--acme.example.test"]
+          (get-in (routing/http-route settings {:id (:id team-space) :alias "reviews--alpha--acme"})
+                  ["spec" "hostnames"]))))))

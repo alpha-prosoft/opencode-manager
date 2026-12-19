@@ -158,7 +158,7 @@
       (let [identity
             (tokens/read-handoff settings handoff (str (:id session)))]
         (if (and identity (access/can-open? system session identity))
-          [:respond (assoc-in (redirect 302 (str (links/session-url settings (:id session)) (without-handoff uri)))
+          [:respond (assoc-in (redirect 302 (str (links/session-url settings session) (without-handoff uri)))
                               [:headers "Set-Cookie"]
                               (session-cookie settings identity (:id session) (login-deadline settings)))]
           [:respond (status-only 401)]))
@@ -231,7 +231,7 @@
       (redirect 303 (links/page-path session))
 
       :else
-      (redirect 303 (str (links/session-url settings (:id session))
+      (redirect 303 (str (links/session-url settings session)
                          (links/open-path session conversation)
                          "?" tokens/handoff-param "=" (tokens/handoff-token settings identity (str (:id session))))))))
 
