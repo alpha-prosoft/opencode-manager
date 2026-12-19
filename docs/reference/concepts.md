@@ -18,6 +18,7 @@ These words are used with one meaning everywhere on this site.
 | **Workflow** | Something people can start: an activity combined with an agent and a harness, or that an outside system starts through the automation API or a webhook. |
 | **Run** | One execution of a workflow in a team. It creates a session, collects the result and meters usage. |
 | **Session** | One sandboxed OpenCode instance in a team, owned by a person or by the team. People open it in the browser, share it, fork it and lock it. |
+| **Space** | One OpenCode instance that many runs share instead of each getting its own: every run of a workflow that names the space gets a conversation and a folder there. A team declares a space for itself in [`team.json`](team-json.md#spaces); the tenant opens one to several teams in [`tenant.json`](tenant-json.md#spaces). |
 | **Credential** | A named secret a tool needs (a Bitbucket token, a Jira account). It is declared once per tenant; values are set by the tenant, a team or each person. |
 | **MCP server** | A tool server (Bitbucket, Jenkins, Jira, your own) that agents call through the platform's gateway, which adds the credential. |
 | **Project** | A source repository a team works on, with its CI job, declared in `team.json` so workflows can refer to it by name. |
