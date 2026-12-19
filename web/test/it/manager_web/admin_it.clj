@@ -46,6 +46,31 @@
                  (contains? (set contents)
                             (apply h/wait-any (els/panel-error tab) contents))))))
 
+      (step "Configuration lists the tenant and each team with its source, state and version"
+            (fn []
+              (h/click (els/tab :configuration))
+              (h/wait-visible els/configuration-tenant)
+              (is
+               (= "ok"
+                  (h/wait-attribute els/configuration-state "data-state" "ok")))
+              (is
+               (= "ok"
+                  (h/wait-attribute (els/configuration-team-state "demo") "data-state" "ok")))
+              (is
+               (h/visible? (els/configuration-team "ops")))
+              (is
+               (h/visible? els/configuration-history))))
+
+      (step "Background jobs shows the manager's jobs and their state"
+            (fn []
+              (h/click (els/tab :jobs))
+              (h/wait-visible (els/job "tenant-sync"))
+              (is
+               (contains? #{"ok" "running"}
+                          (h/attribute (els/job-state "tenant-sync") "data-state")))
+              (is
+               (h/visible? (els/job "run-executor")))))
+
       (step "Sync now syncs the tenant's repositories and reports it"
             (fn []
               (h/click (els/tab :overview))

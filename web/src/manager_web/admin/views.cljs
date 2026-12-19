@@ -410,8 +410,9 @@
         (roles/operator? @(rf/subscribe [::session/me]))]
     [layout/table {:el-id els/jobs-table}
      (layout/head "Job" "State" "Last run" "Next run" ["Failures" right] "")
-     (for [{:keys [id state next-run failures runs error-message reactive] :as job} jobs
-           :let [[color label] (get job-states (format/kw state) ["default" (str state)])
+     (for [{:keys [state next-run failures runs error-message reactive] :as job} jobs
+           :let [id (name (format/kw (:id job)))
+                 [color label] (get job-states (format/kw state) ["default" (str state)])
                  busy? @(rf/subscribe [::data/busy? [::events/run-job id]])]]
        ^{:key (str id)}
        [layout/table-row {:data-testid (el/id (els/job id))}
@@ -489,30 +490,32 @@
   [:<>
    [layout/table {:el-id els/configuration-table}
     (layout/head "Configuration" "Comes from" "State" "Version" "Last checked")
-    [layout/table-row {:data-testid (el/id els/configuration-tenant)}
-     [layout/cell
-      (str "Tenant " tenant)
-      (when syncing-since
-        [RawTypography {:variant "caption" :color "text.secondary" :sx (:block theme/sx)}
-         (str "Sync started " (format/relative-time syncing-since))])
-      [failure error-message commit]]
-     [layout/cell (source-label source)]
-     [layout/cell [state-chip state els/configuration-state]]
-     [layout/cell [layout/mono (format/short-commit commit)]]
-     [layout/cell (format/relative-time checked-at)]]
-    (for [{:keys [id name source state commit checked-at error-message definitions invalid]} teams]
-      ^{:key id}
-      [layout/table-row {:data-testid (el/id (els/configuration-team id))}
-       [layout/cell
-        (str "Team " name)
-        [RawTypography {:variant "caption" :color "text.secondary" :sx (:block theme/sx)}
-         (str definitions " definitions" (when (seq invalid) (str ", " (count invalid) " invalid")))]
-        [failure error-message commit]
-        [invalid-definitions invalid]]
-       [layout/cell (source-label source)]
-       [layout/cell [state-chip state (els/configuration-team-state id)]]
-       [layout/cell [layout/mono (format/short-commit commit)]]
-       [layout/cell (format/relative-time checked-at)]])]
+    (cons
+     ^{:key "tenant"}
+     [layout/table-row {:data-testid (el/id els/configuration-tenant)}
+      [layout/cell
+       (str "Tenant " tenant)
+       (when syncing-since
+         [RawTypography {:variant "caption" :color "text.secondary" :sx (:block theme/sx)}
+          (str "Sync started " (format/relative-time syncing-since))])
+       [failure error-message commit]]
+      [layout/cell (source-label source)]
+      [layout/cell [state-chip state els/configuration-state]]
+      [layout/cell [layout/mono (format/short-commit commit)]]
+      [layout/cell (format/relative-time checked-at)]]
+     (for [{:keys [id name source state commit checked-at error-message definitions invalid]} teams]
+       ^{:key (str "team-" id)}
+       [layout/table-row {:data-testid (el/id (els/configuration-team id))}
+        [layout/cell
+         (str "Team " name)
+         [RawTypography {:variant "caption" :color "text.secondary" :sx (:block theme/sx)}
+          (str definitions " definitions" (when (seq invalid) (str ", " (count invalid) " invalid")))]
+         [failure error-message commit]
+         [invalid-definitions invalid]]
+        [layout/cell (source-label source)]
+        [layout/cell [state-chip state (els/configuration-team-state id)]]
+        [layout/cell [layout/mono (format/short-commit commit)]]
+        [layout/cell (format/relative-time checked-at)]]))]
    [layout/section {:title "Changes"
                     :description "Every sync that found something new: a new version, a failure, or a failure fixed. Syncs that found the same are not listed."}
     (if (empty? history)
