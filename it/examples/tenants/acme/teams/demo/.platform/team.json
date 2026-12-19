@@ -36,5 +36,13 @@
         "job": "demo-service-verify"
       }
     }
+  ],
+  "spaces": [
+    {
+      "id": "workbench",
+      "name": "Team workbench",
+      "description": "One OpenCode server the whole team works on: every run of the Workbench workflow gets a conversation there.",
+      "harness": "whoami-tools"
+    }
   ]
 }

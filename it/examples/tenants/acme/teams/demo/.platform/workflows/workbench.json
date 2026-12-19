@@ -1,0 +1,8 @@
+{
+  "name": "Workbench",
+  "description": "A workspace in the team's shared space: no sandbox of its own, a conversation on the team workbench that every member can open.",
+  "activity": "session",
+  "agent": "engineer",
+  "harness": "whoami-tools",
+  "space": "workbench"
+}

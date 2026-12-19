@@ -680,7 +680,7 @@
          (= {"workspace" true "scheduled-workspace" true "whoami-workspace" true}
             (into {} (map (juxt :id :valid)) (api/definitions system "acme" "ops" :workflows))))
         (is
-         (= {:agents 3 :harnesses 5 :workflows 10}
+         (= {:agents 3 :harnesses 5 :workflows 11}
             (frequencies-by-kind (api/definitions system "acme" "demo"))))
         (is
          (= #{"github-review" "implement-gerrit"}

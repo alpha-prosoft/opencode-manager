@@ -1757,6 +1757,57 @@
         (when session-id
           (stop-session! alice (UUID/fromString session-id)))))))
 
+(defn spaces
+  "Runs of a workflow in a space work on one shared server. The Workbench
+   workspace prompts nobody, so this costs no tokens."
+  [{:keys [alice bob carol]}]
+  (section "Spaces")
+  (let [start!
+        (fn [person]
+          (let [run-id (track-run! person (UUID/randomUUID))]
+            (command person {:cmd-id :start-run :id run-id
+                             :attrs {:team-id "demo" :workflow-id "workbench" :inputs {}}})
+            run-id))
+
+        session-of-run
+        (fn [person run-id]
+          (wait-until 300000 #(:session-id (result person {:query-id :get-run :run-id run-id}))))
+
+        first-session
+        (session-of-run bob (start! bob))
+
+        second-session
+        (session-of-run alice (start! alice))
+
+        listed
+        (first (filter #(= "workbench" (:id %)) (result bob {:query-id :list-spaces :team-id "demo"})))
+
+        seen
+        (:ok (session-of bob first-session))]
+    (check "two runs of a workflow in a space work in one session" (and first-session (= first-session second-session))
+           [first-session second-session])
+    (check "the space is a team session named after the space, whoever started the run"
+           (and (true? (:team-session seen)) (= "Team workbench" (:name seen)))
+           (select-keys seen [:team-session :name :sub]))
+    (check "it answers on a host people can read"
+           (string/includes? (str (:url seen)) "//workbench--demo--acme.")
+           (:url seen))
+    (check "the team's page lists the space with its session and the workflow that runs in it"
+           (and (= (str first-session) (str (get-in listed [:session :id])))
+                (= ["workbench"] (mapv :id (:workflows listed)))
+                (= :team (keyword (:level listed))))
+           listed)
+    (check "people outside the team don't list its spaces"
+           (= 403 (error-status (query carol {:query-id :list-spaces :team-id "demo"}))))
+    (when first-session
+      (let [entered
+            (wait-until 120000 #(let [entry (request bob "GET" (:open-url seen))]
+                                  (when (= 303 (:status entry)) entry)))]
+        (check "a member is handed over to the space's readable host"
+               (string/includes? (str (get-in entered [:headers "location"])) "//workbench--demo--acme.")
+               (select-keys entered [:status :headers])))
+      (stop-session! alice first-session))))
+
 (defn administration-actions
   [{:keys [alice bob]}]
   (section "Administration actions")
@@ -2257,6 +2308,7 @@
     (in "Team token budget" token-budget)
     (in "Platform-started sessions" platform-started-sessions)
     (in "Automation API" automation-api)
+    (in "Spaces" spaces)
     (in "Administration actions" administration-actions)
     (in "Usage and metrics" usage-and-metrics)
     (in "Operators and tenants" operators-and-tenants)
