@@ -8,6 +8,7 @@
             [manager-svc.platform.fixtures :as f]
             [manager-svc.platform.registry :as registry]
             [manager-svc.platform.sources :as sources]
+            [manager-svc.platform.spec :as spec]
             [manager-svc.platform.state :as state]
             [manager-svc.test-support :as support]))
 
@@ -1151,3 +1152,121 @@
        (some-error? "space nope is not in the team's team.json spaces" (f/errors-of system :workflows "elsewhere")))
       (is
        (some-error? "space reviews runs on harness h" (f/errors-of system :workflows "mismatch"))))))
+
+(def team-tool
+  {:id "tool" :name "Team tool" :url "http://tool.internal/" :credential "TOOL_TOKEN"})
+
+(def team-token
+  {:id "TOOL_TOKEN" :name "Tool" :hosts ["tool.internal"]})
+
+(deftest a-team-declares-credentials-and-mcp-servers-of-its-own
+  (mock/with-mock-dal
+    (let [roots
+          (support/temp-dir)
+
+          tenant-json
+          (assoc (f/tenant-json roots)
+                 :credentials [{:id "SHARED" :name "Shared" :hosts ["shared.internal"]}]
+                 :mcp_servers [{:id "shared" :name "Shared" :url "http://shared.internal/" :credential "SHARED"}]
+                 :teams [{:id "team" :name "Team" :repository {:url (f/file-url (io/file roots "team"))}}
+                         {:id "other" :name "Other" :repository {:type "inline" :team {}}}])
+
+          {:keys [system]}
+          (f/build! roots tenant-json
+                    {"team.json" {:credentials [team-token]
+                                  :mcp_servers ["shared" team-tool]}
+                     "agents/a.json" f/agent-spec
+                     "harnesses/h.json" (assoc f/harness :mcp ["tool" "shared"])
+                     "workflows/w.json" workflow})
+
+          declared
+          (api/tenant-spec system "acme")]
+      (is
+       (= []
+          (f/errors-of system :workflows "w")))
+      (testing "the team uses its own server beside the tenant's"
+        (is
+         (= ["shared" "tool"]
+            (:mcp-servers (api/team system "acme" "team")))))
+      (testing "what the team declares is its alone, provided by the team unless it says otherwise"
+        (is
+         (= {:teams ["team"] :defined-by "team" :provided-by [:team]}
+            (select-keys (spec/credential declared "TOOL_TOKEN") [:teams :defined-by :provided-by])))
+        (is
+         (= [["team"] "team"]
+            ((juxt :teams :defined-by) (spec/mcp-server-of declared "tool"))))
+        (is
+         (= ["shared"]
+            (:mcp-servers (api/team system "acme" "other")))))
+      (testing "the tenant's own declarations are as they were"
+        (is
+         (= "*"
+            (:teams (spec/credential declared "SHARED"))))))))
+
+(deftest what-a-team-may-not-declare
+  (let [tenant
+        (:value (spec/parse-tenant {:credentials [{:id "SHARED" :name "Shared" :hosts ["shared.internal"]}
+                                                  {:id "PAYMENTS_ONLY" :name "P" :hosts ["p.internal"] :teams ["payments"]}]
+                                    :mcp_servers [{:id "shared" :name "Shared" :url "http://shared.internal/"}]
+                                    :teams [{:id "team" :name "T" :repository {:type "inline"}}]}))
+
+        errors
+        #(:errors (spec/parse-team-config tenant "team" %))]
+    (is
+     (= []
+        (errors {:credentials [team-token] :mcp_servers [team-tool]})))
+    (is
+     (some-error? "credential SHARED is already declared by the tenant"
+                  (errors {:credentials [(assoc team-token :id "SHARED")]})))
+    (is
+     (some-error? "MCP server shared is already declared by the tenant"
+                  (errors {:mcp_servers [(assoc team-tool :id "shared" :credential nil)]})))
+    (is
+     (some-error? "provided by the team or its people, not the tenant"
+                  (errors {:credentials [(assoc team-token :provided_by ["tenant"])]})))
+    (is
+     (some-error? "leave out teams"
+                  (errors {:credentials [(assoc team-token :teams ["other"])]})))
+    (testing "a team's server can't draw a credential to a host its owner didn't allow"
+      (is
+       (some-error? "credential SHARED may not be sent to tool.internal (the tenant decides its hosts)"
+                    (errors {:mcp_servers [(assoc team-tool :credential "SHARED")]})))
+      (is
+       (some-error? "the tenant does not grant credential PAYMENTS_ONLY to team team"
+                    (errors {:mcp_servers [(assoc team-tool :credential "PAYMENTS_ONLY")]})))
+      (is
+       (some-error? "uses undeclared credential NOPE"
+                    (errors {:mcp_servers [(assoc team-tool :credential "NOPE")]}))))
+    (testing "its own credential may be required of its members when they can provide it"
+      (is
+       (= []
+          (errors {:credentials [(assoc team-token :provided_by ["team" "user"])]
+                   :required_credentials ["TOOL_TOKEN"]}))))))
+
+(deftest an-id-names-one-thing-in-a-tenant
+  (mock/with-mock-dal
+    (let [roots
+          (support/temp-dir)
+
+          own
+          {:type "inline" :team {:credentials [team-token]}}
+
+          _
+          (f/git-repo! (io/file roots "onboarding")
+                       {"tenant.json" (assoc (f/tenant-json roots)
+                                             :teams [{:id "first" :name "First" :repository own}
+                                                     {:id "second" :name "Second" :repository own}])})
+
+          {:keys [system]}
+          (f/system (f/settings roots))
+
+          summary
+          (api/sync! system)]
+      (is
+       (nil? (get-in summary ["acme" :teams "first" :error])))
+      (is
+       (string/includes? (get-in summary ["acme" :teams "second" :error])
+                         "TOOL_TOKEN is already declared by team first"))
+      (is
+       (= "first"
+          (:defined-by (spec/credential (api/tenant-spec system "acme") "TOOL_TOKEN")))))))

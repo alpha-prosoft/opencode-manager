@@ -334,6 +334,16 @@ credentials). It applies to people whose claims name the team (`roles/claimed-te
 `:get-my-credentials` lists as `:missing-required`: never to the platform or a tenant admin who isn't the team's
 member; running sessions are left alone.
 
+**Levels.** A declaration belongs to a level and is used at that level and below. The tenant declares
+credentials and MCP servers in `tenant.json`; a team declares its own in `team.json` (`credentials`, and objects
+among the ids of `mcp_servers`), with the same schema. `platform.spec/with-team-definitions` appends a team's to
+the tenant's, scoped `:teams [team]` and marked `:defined-by`; `platform.api/tenant-spec` does so for every team,
+so everything that reads declarations (gateways, grant checks, credential pages) treats both alike and no reader
+knows about levels. A team's credential is never `provided_by` the tenant (default `["team"]`); an id names one
+thing in a tenant (`spec/own-definition-errors` against the tenant, `registry/without-claimed-ids` between teams,
+the earlier team in `tenant.json` winning); a credential's `hosts` still bind it, so a team's server can't draw
+a tenant credential elsewhere.
+
 **Spaces** (`team.json` `spaces [{id name description harness visibility}]`, a workflow's `"space"`): a shared
 OpenCode server of a team. Its session is a team session with the id `executor/space-session-id` tenant, team
 and space and the label `:space`; the first run that needs it creates it (`executor/prepare-in-space!`,

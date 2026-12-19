@@ -30,9 +30,18 @@
 (defn tenant-spec
   "The validated tenant.json of tenant: {:llm-connections :allowed-images
    :teams :credentials :mcp-servers ...}, or an empty spec when it was never
-   synced."
+   synced. Its credentials and MCP servers include the ones its teams
+   declare for themselves, each scoped to its team (:defined-by)."
   [system tenant]
-  (or (:spec (tenant-state system tenant)) spec/empty-tenant))
+  (let [state
+        (tenant-state system tenant)]
+    (if-let [declared
+             (:spec state)]
+      (reduce (fn [merged team-state]
+                (spec/with-team-definitions merged (:team-id team-state) (:config team-state)))
+              declared
+              (keep #(get-in state [:teams %]) (:team-ids state)))
+      spec/empty-tenant)))
 
 (defn status
   "{:commit :synced-at :error :history :configured} of tenant's sync;

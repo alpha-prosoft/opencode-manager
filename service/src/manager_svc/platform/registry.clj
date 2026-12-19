@@ -590,6 +590,8 @@
   [tenant-name tenant-spec entry config]
   (assoc entry
          :tenant tenant-name
+         :credentials (vec (:credentials config))
+         :own-mcp-servers (vec (:own-mcp-servers config))
          :budget (or (:budget config) {})
          :llm-connections (spec/team-llm-connections tenant-spec (:id entry) config)
          :mcp-servers (spec/team-mcp-servers tenant-spec (:id entry) config)
@@ -626,7 +628,9 @@
                 (read-team-config settings tenant-spec located)]
             {:commit commit
              :config config
-             :definitions (load-definitions settings tenant-spec (team-entry tenant-name tenant-spec entry config))})
+             :definitions (let [as-team
+                                (spec/with-team-definitions tenant-spec (:id entry) config)]
+                            (load-definitions settings as-team (team-entry tenant-name as-team entry config)))})
           (catch Exception error
             {:error (failure-message (str "team " (:id entry) " of " tenant-name) error)}))]
     {:tenant tenant-name
@@ -638,6 +642,32 @@
      :status (if error :error :ok)
      :error error
      :definitions (when-not error definitions)}))
+
+(defn- own-ids
+  [{:keys [config]}]
+  (set (concat (map :id (:credentials config)) (map :id (:own-mcp-servers config)))))
+
+(defn- without-claimed-ids
+  "Team results in which a team declaring a credential or MCP server id
+   that a team before it (in tenant.json's order) declares fails its sync:
+   within a tenant an id names one thing."
+  [results]
+  (:results
+   (reduce (fn [{:keys [claimed results]} result]
+             (let [clash
+                   (first (keep #(when-let [owner (get claimed %)] [% owner]) (sort (own-ids result))))]
+               (if (and clash (nil? (:error result)))
+                 {:claimed claimed
+                  :results (conj results (assoc result
+                                                :status :error
+                                                :error (str (:team-config-file result "team.json") ": " (first clash)
+                                                            " is already declared by team " (second clash)
+                                                            "; choose another id")
+                                                :definitions nil))}
+                 {:claimed (into claimed (map (fn [id] [id (:team-id result)])) (own-ids result))
+                  :results (conj results result)})))
+           {:claimed {} :results []}
+           results)))
 
 (defn run-sync
   "Fetches a tenant's onboarding repository and every team repository.
@@ -658,7 +688,8 @@
       (assoc onboarding
              :tenant name
              :synced-at synced-at
-             :teams (mapv #(sync-team env name (:spec onboarding) %) (get-in onboarding [:spec :teams]))))))
+             :teams (without-claimed-ids
+                     (mapv #(sync-team env name (:spec onboarding) %) (get-in onboarding [:spec :teams])))))))
 
 (defn summary
   [{:keys [error commit teams]}]

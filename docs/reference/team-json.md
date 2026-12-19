@@ -19,6 +19,7 @@ A team can only choose from what the tenant's `tenant.json` offers and grants it
 | `llm_connections` | list of [connection choices](#llm_connections) | every connection the tenant grants the team | The tenant's LLM connections, and models, the team uses. An empty list means none. |
 | `mcp_servers` | list of MCP server ids | every server the tenant grants the team | The tenant's MCP servers the team uses. An empty list means none. |
 | `projects` | list of [projects](#projects) | `[]` | Source repositories and CI jobs the team works on. |
+| `credentials` | list of [credentials](tenant-json.md#credentials) | `[]` | Credentials of the team's own; see [The team's own credentials and MCP servers](#the-teams-own-credentials-and-mcp-servers). |
 | `spaces` | list of [spaces](#spaces) | `[]` | Shared OpenCode servers that several runs work on. |
 | `required_credentials` | list of credential ids | `[]` | Credentials each member must add their own value of. |
 
@@ -111,6 +112,29 @@ A project is a source repository with its CI job. Workflows refer to it with `"p
 | `mcp_server` | MCP server id | required | The tenant's MCP server of the CI system. |
 | `jobs` | list of strings | `[]` | The project's jobs. |
 | `job` | string | none | The job that builds the project's changes. Implementation workflows of the project follow it. With `{pr}` in the name it is a job per pull request; without, a shared job. |
+
+## The team's own credentials and MCP servers
+
+A team declares what only it needs without asking the tenant: a credential under `credentials`, an MCP server as an object in `mcp_servers`, both with the fields [`tenant.json`](tenant-json.md) gives them. One rule covers both levels: what is declared at a level is used at that level and below, so a team uses the tenant's declarations and its own, and nobody else uses the team's.
+
+```json
+{
+  "credentials": [
+    { "id": "TOOL_TOKEN", "name": "Build tool", "hosts": ["tool.internal"] }
+  ],
+  "mcp_servers": [
+    "bitbucket",
+    { "id": "tool", "name": "Build tool", "url": "http://tool.internal/", "credential": "TOOL_TOKEN" }
+  ]
+}
+```
+
+- A credential is declared once and referenced by its id, from the team's MCP servers, projects and workflows. A team's server may also use a credential of the tenant that the team is granted.
+- A team's credential is provided by the team (the default) or its people: `provided_by` is `"team"`, `"user"` or both, never `"tenant"`. Team admins set its value on the team's page.
+- An id names one thing in a tenant. A team can't reuse an id the tenant declares, and of two teams declaring the same id the one later in `tenant.json` fails its sync with a message naming the other.
+- A credential still goes only to the `hosts` it declares. A team's server can't use a tenant credential for a host the tenant didn't list.
+- `teams` is not set on these entries: they are the team's alone.
+- Listing any server in `mcp_servers` makes the list the team's choice, so name the tenant's servers the team uses as well.
 
 ## spaces
 

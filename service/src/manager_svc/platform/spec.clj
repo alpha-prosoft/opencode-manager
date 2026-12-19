@@ -356,12 +356,17 @@
 
 (def team-config
   "A team's own configuration (.platform/team.json). Leaving out
-   llm_connections or mcp_servers means every one the tenant grants the team."
+   llm_connections or mcp_servers means every one the tenant grants the team.
+   A team also declares credentials and MCP servers of its own, with the
+   tenant's schema: an entry of mcp_servers is the id of one the tenant
+   grants, or a server written right there. They belong to the team alone
+   and are used like the tenant's (with-team-definitions)."
   (closed
    (defaulted :version 1 [:= 1])
    (defaulted :budget {} team-budget)
    (optional :llm-connections [:vector team-llm-connection])
-   (optional :mcp-servers [:vector identifier])
+   (optional :mcp-servers [:vector [:or identifier mcp-server]])
+   (defaulted :credentials [] [:vector credential-spec])
    (defaulted :projects [] [:vector project])
    (defaulted :spaces [] [:vector space])
    (defaulted :required-credentials [] [:vector secret-name])))
@@ -657,18 +662,86 @@
       (not (in-scope? (:teams declared) team-id))
       [(str "required_credentials: the tenant does not grant credential " credential-id " to team " team-id)])))
 
+(defn- own-mcp-servers
+  [config]
+  (filterv map? (:mcp-servers config)))
+
+(defn with-team-definitions
+  "The tenant as team-id sees it: what the tenant declares, and the
+   credentials and MCP servers the team's own configuration declares, which
+   are the team's alone (:teams [team-id], :defined-by team-id). Whatever
+   reads declarations reads the team's the same way as the tenant's."
+  [tenant team-id config]
+  (let [own
+        (fn [entries]
+          (map #(assoc % :teams [team-id] :defined-by team-id) entries))]
+    (-> tenant
+        (update :credentials #(vec (concat % (own (:credentials config)))))
+        (update :mcp-servers #(vec (concat % (own (or (:own-mcp-servers config) (own-mcp-servers config)))))))))
+
+(defn- own-definition-errors
+  "What is wrong with the credentials and MCP servers a team declares for
+   itself: an id the tenant has, a scope only the tenant decides, a tenant
+   value, a server whose credential isn't the team's to use or may not be
+   sent to its host."
+  [tenant team-id config]
+  (let [effective
+        (with-team-definitions tenant team-id config)
+
+        tenant-ids
+        (set (concat (map :id (:credentials tenant)) (map :id (:mcp-servers tenant))))]
+    (concat
+     (for [[label entries] [["credential" (:credentials config)] ["MCP server" (own-mcp-servers config)]]
+           {:keys [id teams]} entries
+           error [(when (contains? tenant-ids id)
+                    (str label " " id " is already declared by the tenant; use that one or choose another id"))
+                  (when (not= "*" teams)
+                    (str label " " id ": leave out teams; what a team declares is the team's alone"))]
+           :when error]
+       error)
+     (for [declared (:credentials config)
+           :when (provides? declared :tenant)]
+       (str "credential " (:id declared) ": a team's credential is provided by the team or its people, not the tenant"
+            " (provided_by \"team\", \"user\")"))
+     (for [declared (:credentials config)
+           :when (and (:required declared) (not (personal? declared)))]
+       (str "credential " (:id declared) " is required of people but they can't provide it: add \"user\" to its provided_by"))
+     (for [server (own-mcp-servers config)
+           :when (:credential server)
+           :let [declared (credential effective (:credential server))
+                 host (url-host (:url server))]
+           error [(cond
+                    (nil? declared)
+                    (str "MCP server " (:id server) " uses undeclared credential " (:credential server))
+
+                    (not (in-scope? (:teams declared) team-id))
+                    (str "MCP server " (:id server) ": the tenant does not grant credential " (:id declared)
+                         " to team " team-id)
+
+                    (not (some #{host} (:hosts declared)))
+                    (str "MCP server " (:id server) ": credential " (:id declared) " may not be sent to " host
+                         (if (:defined-by declared)
+                           " (add it to its hosts)"
+                           " (the tenant decides its hosts)")))]
+           :when error]
+       error))))
+
 (defn- team-config-errors
   [tenant team-id config]
   (vec (concat
+        (own-definition-errors tenant team-id config)
         (mapcat #(connection-errors tenant team-id %) (:llm-connections config))
-        (mapcat #(required-credential-errors tenant team-id %) (:required-credentials config))
-        (mapcat #(server-errors tenant team-id "mcp_servers" %) (:mcp-servers config))
+        (mapcat #(required-credential-errors (with-team-definitions tenant team-id config) team-id %)
+                (:required-credentials config))
+        (mapcat #(server-errors tenant team-id "mcp_servers" %) (remove map? (:mcp-servers config)))
         (for [{:keys [id ci]} (:projects config)
               :when ci
-              error (server-errors tenant team-id (str "projects." id ".ci") (:mcp-server ci))]
+              error (server-errors (with-team-definitions tenant team-id config) team-id
+                                   (str "projects." id ".ci") (:mcp-server ci))]
           error)
         (for [[label ids] [["llm connection" (map :id (:llm-connections config))]
-                           ["MCP server" (:mcp-servers config)]
+                           ["MCP server" (map #(if (map? %) (:id %) %) (:mcp-servers config))]
+                           ["credential" (map :id (:credentials config))]
                            ["project" (map :id (:projects config))]
                            ["space" (map :id (:spaces config))]
                            ["required credential" (:required-credentials config)]]
@@ -676,22 +749,42 @@
               :when (seq repeated)]
           (str "duplicate " label " ids: " (vec repeated))))))
 
+(defn- provided-by-the-team
+  "A credential a team declares without provided_by is the team's to
+   provide, where a tenant's would be the tenant's."
+  [raw]
+  (if (and (map? raw) (sequential? (:credentials raw)))
+    (update raw :credentials (partial mapv #(if (and (map? %) (not (contains? % :provided_by)))
+                                               (assoc % :provided_by ["team"])
+                                               %)))
+    raw))
+
+(defn- separated
+  "config with the servers it declares (:own-mcp-servers) apart from the
+   ids of the servers it uses (:mcp-servers, the declared ones among them)."
+  [config]
+  (if (contains? config :mcp-servers)
+    (assoc config
+           :own-mcp-servers (own-mcp-servers config)
+           :mcp-servers (mapv #(if (map? %) (:id %) %) (:mcp-servers config)))
+    config))
+
 (defn parse-team-config
   "team.json text or data (nil when the team has none) → {:value config
    :errors [...]}, checked against what the tenant declares and grants
    team-id."
   [tenant team-id raw]
   (let [{:keys [value errors]}
-        (validate team-config (cond
-                                (nil? raw) {}
-                                (string? raw) (read-json raw)
-                                :else raw))
+        (validate team-config (provided-by-the-team (cond
+                                                      (nil? raw) {}
+                                                      (string? raw) (read-json raw)
+                                                      :else raw)))
 
         cross-errors
         (when value (team-config-errors tenant team-id value))]
     (if (seq cross-errors)
       {:value nil :errors cross-errors}
-      {:value value :errors errors})))
+      {:value (when value (separated value)) :errors errors})))
 
 (defn team-llm-connections
   "[{:id :models}] the team may use: what its team.json lists (models

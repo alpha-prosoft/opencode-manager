@@ -230,6 +230,257 @@
           "description": "Who sees the space and every conversation in it"
         }
       }
+    },
+    "CredentialSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Referenced by MCP servers, repositories and projects",
+          "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "kind": {
+          "default": "token",
+          "description": "token: one secret; basic: username and password; ssh_key: a private key",
+          "enum": [
+            "token",
+            "basic",
+            "ssh_key"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "hosts": {
+          "default": [],
+          "description": "The only hosts this credential may be sent to",
+          "items": {
+            "type": "string"
+          },
+          "title": "Hosts",
+          "type": "array"
+        },
+        "provided_by": {
+          "default": [
+            "tenant"
+          ],
+          "description": "Who may provide the value, resolved most specific first: user (each person their own), team (team admins), tenant (tenant admins).",
+          "items": {
+            "enum": [
+              "tenant",
+              "team",
+              "user"
+            ],
+            "type": "string"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "title": "Provided By",
+          "type": "array"
+        },
+        "teams": {
+          "anyOf": [
+            {
+              "items": {
+                "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "const": "*",
+              "type": "string"
+            }
+          ],
+          "default": "*",
+          "title": "Teams"
+        },
+        "help": {
+          "default": "",
+          "description": "Shown to people when they enter the value, e.g. where to create a token",
+          "title": "Help",
+          "type": "string"
+        },
+        "required": {
+          "default": false,
+          "description": "Every person in the teams the credential applies to must add their own value: setup asks for it at login and work in those teams can't start without it. Team and tenant values don't satisfy it. Needs \"user\" in provided_by.",
+          "title": "Required",
+          "type": "boolean"
+        },
+        "test": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CredentialTest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "CredentialSpec",
+      "type": "object"
+    },
+    "CredentialTest": {
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "anyOf": [
+            {
+              "pattern": "^https?://",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Endpoint called with the credential; a 2xx answer means it works",
+          "title": "Url"
+        },
+        "mcp_tool": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Instead of a URL: a tool (without arguments) of the MCP server using this credential, called through it",
+          "title": "Mcp Tool"
+        }
+      },
+      "title": "CredentialTest",
+      "type": "object"
+    },
+    "McpServerSpec": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "url": {
+          "description": "Streamable HTTP endpoint of the MCP server, reached from the platform only",
+          "pattern": "^https?://",
+          "title": "Url",
+          "type": "string"
+        },
+        "credential": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z][A-Z0-9_]{0,63}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Credential the platform adds to every request",
+          "title": "Credential"
+        },
+        "auth": {
+          "$ref": "#/$defs/McpAuth",
+          "default": {
+            "header": "Authorization",
+            "scheme": "bearer"
+          }
+        },
+        "tools": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Allow-list of tool names; all tools when omitted",
+          "title": "Tools"
+        },
+        "teams": {
+          "anyOf": [
+            {
+              "items": {
+                "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "const": "*",
+              "type": "string"
+            }
+          ],
+          "default": "*",
+          "title": "Teams"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "url"
+      ],
+      "title": "McpServerSpec",
+      "type": "object"
+    },
+    "McpAuth": {
+      "additionalProperties": false,
+      "properties": {
+        "header": {
+          "default": "Authorization",
+          "pattern": "^[A-Za-z0-9-]{1,64}$",
+          "title": "Header",
+          "type": "string"
+        },
+        "scheme": {
+          "default": "bearer",
+          "enum": [
+            "bearer",
+            "basic",
+            "raw"
+          ],
+          "title": "Scheme",
+          "type": "string"
+        }
+      },
+      "title": "McpAuth",
+      "type": "object"
     }
   },
   "properties": {
@@ -254,13 +505,37 @@
       "description": "The tenant's LLM connections (and models) the team uses"
     },
     "mcp_servers": {
+      "anyOf": [
+        {
+          "items": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+              },
+              {
+                "$ref": "#/$defs/McpServerSpec"
+              }
+            ]
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
       "title": "Mcp Servers",
-      "type": "array",
+      "description": "The MCP servers the team uses: the id of one the tenant grants, or a server of the team's own written right here. Leaving the list out means every server the tenant grants"
+    },
+    "credentials": {
       "items": {
-        "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
-        "type": "string"
+        "$ref": "#/$defs/CredentialSpec"
       },
-      "description": "The tenant's MCP servers the team uses"
+      "type": "array",
+      "default": [],
+      "title": "Credentials",
+      "description": "Credentials of the team's own, provided by the team (default) or its people, never the tenant. Ids must not repeat one the tenant or another team declares"
     },
     "projects": {
       "title": "Projects",
