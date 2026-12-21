@@ -52,16 +52,17 @@
 
 (defn scm-source
   [project]
-  (present (select-keys (:scm project) [:provider :repository :url :web-url :credentials])))
+  (present (select-keys (:scm project) [:provider :repository :project :url :web-url :credentials])))
 
 (defn repository-source
   "The git source of the project's repository."
   [project]
   (let [scm
         (:scm project)]
-    (present {:url (spec/scm-clone-url scm)
-              :branch (or (:branch project) "main")
-              :credentials (:credentials scm)})))
+    (when-not (spec/repository-pattern? (:repository scm))
+      (present {:url (spec/scm-clone-url scm)
+                :branch (or (:branch project) "main")
+                :credentials (:credentials scm)}))))
 
 (defn- ci-defaults
   [project]
@@ -97,8 +98,14 @@
         (raw (scm-source project))
 
         repository
-        (raw (repository-source project))]
+        (some-> (repository-source project) raw)
+
+        activity
+        (if (and (nil? repository) (not= "review" (name (or activity ""))))
+          "several-repositories"
+          activity)]
     (case (name (or activity ""))
+      "several-repositories" options
       "review" (if (or (has? options :scm) (has? options :repository))
                  options
                  (assoc options :scm source))

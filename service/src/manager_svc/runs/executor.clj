@@ -104,10 +104,17 @@
     (str team-id "-" agent-id)
     agent-id))
 
+(defn root-run-id
+  "The first run of the chain a run continues (a pull request's reviews,
+   one per push), or the run's own id."
+  [run]
+  (or (get-in run [:trigger :root]) (str (:id run))))
+
 (defn run-directory
-  "A run's own folder in a shared session's workspace, below root."
+  "A run's folder in a shared session's workspace, below root: its own, or
+   the one of the run it continues."
   [root run]
-  (str (io/file (str root) "runs" (str (:id run)))))
+  (str (io/file (str root) "runs" (root-run-id run))))
 
 (defn in-space?
   [session]
@@ -164,6 +171,7 @@
      :workflow workflow
      :options (:options workflow)
      :inputs (:inputs run)
+     :continues (get-in run [:trigger :continues])
      :workspace (if (:space workflow)
                   (run-directory workspace run)
                   (str workspace))
@@ -477,12 +485,28 @@
     (cond-> (session-title workflow run)
       (pos? attempt) (str " (attempt " (inc attempt) ")"))))
 
+(defn- continued-conversation
+  "The conversation of the run this one continues, while the same model
+   still serves it."
+  [system run]
+  (when (zero? (or (:model-index run) 0))
+    (when-let [earlier
+               (some->> (get-in run [:trigger :continues]) sessions/parse-id (edd/run-state system))]
+      (:conversation earlier))))
+
 (defn- space-conversation!
-  [run workflow base-url password]
+  [system run workflow base-url password]
   (let [title
         (space-conversation-title workflow run)]
-    (or (some #(when (= title (:title %)) (:id %)) (opencode/conversations base-url password))
+    (or (continued-conversation system run)
+        (some #(when (= title (:title %)) (:id %)) (opencode/conversations base-url password))
         (opencode/create-session! base-url password title))))
+
+(defn prompted?
+  "True when the conversation already holds this run's prompt: on a shared
+   server every prompt names its run."
+  [messages run]
+  (boolean (some #(string/includes? (str (:text %)) (str (:id run))) (mapcat :parts messages))))
 
 (defn- conversation!
   "The run's conversation for its current model: the one a previous pass
@@ -493,7 +517,7 @@
   (let [session
         (sessions/get-session system (:session-id run))]
     (if (in-space? session)
-      (space-conversation! run workflow base-url password)
+      (space-conversation! system run workflow base-url password)
       (or (reusable-conversation session run)
           (let [conversation
                 (opencode/create-session! base-url password (:name workflow))]
@@ -507,7 +531,7 @@
   [text run result-tool]
   (if result-tool
     (str text "\n\n" (format space-note (:id run) result-tool (:id run)))
-    text))
+    (str text "\n\n(Run " (:id run) ")")))
 
 (defn- start-conversation!
   [system run now]
@@ -528,14 +552,15 @@
 
               conversation
               (conversation! system run workflow base-url password)]
-          (when (empty? (opencode/messages base-url password conversation))
-            (if (:space workflow)
+          (if (:space workflow)
+            (when-not (prompted? (opencode/messages base-url password conversation) run)
               (opencode/prompt-async! base-url password conversation (str sandbox/provider-id "/" model)
                                       (prompt-in-space text run (:result-tool (platform/activity system (:activity run))))
                                       (space-agent-id (definitions/space system (:tenant run) (:team-id run)
                                                                          (:space workflow))
                                                       (:team-id run)
-                                                      (:agent workflow)))
+                                                      (:agent workflow))))
+            (when (empty? (opencode/messages base-url password conversation))
               (opencode/prompt-async! base-url password conversation (str sandbox/provider-id "/" model) text)))
           (record! system run :record-run-conversation {:conversation conversation :model model})
           (when (:interactive run)

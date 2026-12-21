@@ -90,6 +90,39 @@
   [:re {:error/message "should be <workspace>/<repository> (Gerrit: the project name)"}
    #"^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$"])
 
+(def repository-scope
+  "One repository, or every repository of a workspace (<workspace>/*): a
+   run then names the one it is for."
+  [:re {:error/message "should be <workspace>/<repository>, or <workspace>/* for every repository of the workspace"}
+   #"^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*(/\*)?$"])
+
+(defn repository-pattern?
+  [repository]
+  (string/ends-with? (str repository) "/*"))
+
+(defn scm-repository
+  "{:repository name} of the repository a run of an SCM source is for, or
+   {:error message}: the source's own one, or, where it covers a whole
+   workspace, the one the run names, which must be a repository of it."
+  [{:keys [repository]} requested]
+  (let [workspace
+        (subs (str repository) 0 (max 0 (- (count (str repository)) 1)))]
+    (cond
+      (not (repository-pattern? repository))
+      (if (or (nil? requested) (= requested repository))
+        {:repository repository}
+        {:error (str "repository: this workflow reviews " repository ", not " requested)})
+
+      (nil? requested)
+      {:error (str "repository: name the repository of " repository " the run is for")}
+
+      (and (string/starts-with? requested workspace)
+           (re-matches #"[A-Za-z0-9_.-]+" (subs requested (count workspace))))
+      {:repository requested}
+
+      :else
+      {:error (str "repository: " requested " is not a repository of " repository)})))
+
 (def http-url
   [:re {:error/message "should be an http(s):// URL"} #"^https?://[^\s/]+(/\S*)?$"])
 
@@ -113,8 +146,10 @@
     "repository should be <workspace>/<repository>"))
 
 (defn scm-source
-  "Where pull requests live: {:provider :repository :url? :web-url?
-   :credentials}. :credentials-optional leaves the credential out of the
+  "Where pull requests live: {:provider :repository :project? :url?
+   :web-url? :credentials}. :repository is one repository or <workspace>/*;
+   :project names the provider's project (Bitbucket: its key) the
+   repositories must belong to. :credentials-optional leaves the credential out of the
    required keys (team.json projects)."
   [& flags]
   (let [credentials
@@ -124,7 +159,8 @@
     [:and
      (closed
       [:provider scm-provider]
-      [:repository repository-name]
+      [:repository repository-scope]
+      (optional :project [:string {:min 1 :max 100}])
       (optional :url http-url)
       (optional :web-url http-url)
       credentials)

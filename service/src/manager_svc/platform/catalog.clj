@@ -41,7 +41,8 @@
 
 (def review-inputs
   (closed
-   [:pull-request [:int {:min 1}]]))
+   [:pull-request [:int {:min 1}]]
+   (optional :repository spec/repository-name)))
 
 (def branch-review-inputs
   (closed

@@ -4,7 +4,12 @@
 
      POST /api/v1/<tenant>/teams/<team>/workflows/<workflow>/runs
           {\"inputs\": {...}}  → 202 {:run-id}, or 200 {:run-id :status
-          :existing true ...} when the Idempotency-Key already started it
+          :existing true ...} when the Idempotency-Key already started it.
+          {\"continues\": \"<run-id>\"} makes the run continue the session
+          of a finished run of the caller's: same workflow, same
+          conversation and folder (a pull request with new commits). Only
+          workflows in a space continue, and one run at a time: 409 while
+          the earlier one works.
      GET  /api/v1/<tenant>/runs/<run-id>
           → {:run-id :status :session-id :session-url :result}
 
@@ -24,7 +29,9 @@
             [manager-svc.errors :as errors]
             [manager-svc.platform.api :as platform]
             [manager-svc.platform.spec :as spec]
+            [manager-svc.runs.definitions :as definitions]
             [manager-svc.runs.edd :as runs-edd]
+            [manager-svc.runs.model :as model]
             [manager-svc.sessions.api :as sessions]
             [manager-svc.workers :as workers])
   (:import [java.security MessageDigest]
@@ -125,8 +132,27 @@
              (own-run system tenant api-client run-id)]
     (edge-http/json 200 (assoc (run-view system found) :existing true))))
 
+(defn- continued!
+  "What a run continuing run-id carries: {:continues :root} (ids as
+   strings; :root is the first run of the chain, whose folder and
+   conversation every later one works in). Refuses a run that isn't the
+   caller's or the same workflow's, one still working, and a workflow that
+   has no space to keep the session in."
+  [system api-client {:keys [tenant team-id workflow-id]} run-id]
+  (let [earlier
+        (or (some->> (sessions/parse-id run-id) (own-run system tenant api-client))
+            (errors/not-found! "The run to continue was not found"))]
+    (when-not (and (= team-id (:team-id earlier)) (= workflow-id (:workflow-id earlier)))
+      (errors/invalid! "A run continues a run of the same workflow"))
+    (when-not (model/finished? earlier)
+      (errors/fail! 409 "The run to continue is still working"))
+    (when-not (:space (definitions/workflow system tenant team-id workflow-id))
+      (errors/invalid! "Only a workflow in a space keeps a session to continue"))
+    {:continues (str (:id earlier))
+     :root (or (get-in earlier [:trigger :root]) (str (:id earlier)))}))
+
 (defn- start!
-  [system api-client {:keys [tenant team-id workflow-id]} run-id inputs idempotency-key]
+  [system api-client {:keys [tenant team-id workflow-id]} run-id inputs idempotency-key continued]
   (client/command (:settings system)
                   {:cmd-id :start-run
                    :id run-id
@@ -134,7 +160,7 @@
                            :team-id team-id
                            :workflow-id workflow-id
                            :inputs inputs
-                           :trigger (cond-> {:type "api" :client (:id api-client)}
+                           :trigger (cond-> (merge {:type "api" :client (:id api-client)} continued)
                                       idempotency-key (assoc :key idempotency-key))
                            :created-by (str auth/platform-user ":api")}})
   (workers/kick!)
@@ -171,7 +197,8 @@
           (random-uuid))]
     (or (when idempotency-key (existing system tenant api-client run-id))
         (try
-          (start! system api-client target run-id inputs idempotency-key)
+          (start! system api-client target run-id inputs idempotency-key
+                  (when (:continues body) (continued! system api-client target (:continues body))))
           (catch clojure.lang.ExceptionInfo e
             (or (when idempotency-key (existing system tenant api-client run-id))
                 (throw e)))))))

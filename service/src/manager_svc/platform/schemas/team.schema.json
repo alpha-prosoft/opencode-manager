@@ -96,7 +96,7 @@
           "title": "Provider"
         },
         "repository": {
-          "pattern": "^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$",
+          "pattern": "^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*(/\\*)?$",
           "type": "string",
           "title": "Repository",
           "description": "workspace/repository (Bitbucket, GitHub) or the project name (Gerrit)"
@@ -118,6 +118,11 @@
           "type": "string",
           "title": "Credentials",
           "description": "A credential granted to the team"
+        },
+        "project": {
+          "title": "Project",
+          "type": "string",
+          "description": "The provider's project the repositories must belong to (Bitbucket: the project key); with repository <workspace>/* the project covers every repository of it"
         }
       },
       "required": [

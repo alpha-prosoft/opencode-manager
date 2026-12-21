@@ -584,9 +584,9 @@
    #'opencode/prompt-async! (fn [{:keys [directory]} _ conversation model text agent]
                               (swap! calls conj [:prompt directory conversation model agent text]))
    #'opencode/messages (fn [_ _ conversation]
-                         (if (some #(and (= :prompt (first %)) (= conversation (nth % 2))) @calls)
-                           [{:info {:role "user"}}]
-                           []))
+                         (vec (for [[kind _ prompted _ _ text] @calls
+                                    :when (and (= :prompt kind) (= conversation prompted))]
+                                {:info {:role "user"} :parts [{:type "text" :text text}]})))
    #'opencode/session-statuses (fn [_ _] {})
    #'opencode/last-reply (fn [_ _ _] "done")
    #'opencode/abort! (fn [_ _ _] nil)})
@@ -789,10 +789,13 @@
             (testing "before any run the space has no session"
               (is
                (= [{:id "reviews" :name "Code review" :level :team :team "alpha" :harness "default"
-                    :teams ["alpha"] :workflows [{:team-id "alpha" :id "review-shared" :name "Review together"}]
-                    :session nil}]
-                  (mapv #(select-keys % [:id :name :level :team :harness :teams :workflows :session])
-                        (spaces "alice")))))
+                    :teams ["alpha"] :session nil}]
+                  (mapv #(select-keys % [:id :name :level :team :harness :teams :session])
+                        (spaces "alice"))))
+              (is
+               (= #{{:team-id "alpha" :id "review-shared" :name "Review together"}
+                    {:team-id "alpha" :id "review-any" :name "Review any repository"}}
+                  (set (:workflows (first (spaces "alice")))))))
             (f/command! ctx "alice" {:cmd-id :start-run :id run-id
                                      :attrs {:team-id "alpha" :workflow-id "review-shared" :inputs {:pull-request 4}}})
             (executor/advance! system run-id)
@@ -841,3 +844,110 @@
             (is
              (= 1
                 (count @store)))))))))
+
+(deftest a-run-names-its-repository-where-the-workflow-covers-a-workspace
+  (mock/with-mock-dal
+    (f/with-fakes [_]
+      (let [calls
+            (atom [])
+
+            {:keys [ctx system]}
+            (f/env {:runs/scm (fn [source credential]
+                                (assoc ((fake-scm calls) source credential)
+                                       :project-of (fn [repository] (if (= "acme/app" repository) "PLAT" "OTHER"))))})
+
+            start
+            (fn [id inputs]
+              (try
+                (f/command! ctx "alice" {:cmd-id :start-run :id id
+                                         :attrs {:team-id "alpha" :workflow-id "review-any" :inputs inputs}})
+                :started
+                (catch clojure.lang.ExceptionInfo e
+                  (ex-message e))))]
+        (with-fakes* (space-opencode calls (atom {}))
+          (fn []
+            (testing "the run says which repository, and only one of the workspace"
+              (is
+               (string/includes? (start (random-uuid) {:pull-request 4}) "name the repository of acme/*"))
+              (is
+               (string/includes? (start (random-uuid) {:pull-request 4 :repository "globex/app"})
+                                 "globex/app is not a repository of acme/*"))
+              (is
+               (= :started
+                  (start run-id {:pull-request 4 :repository "acme/app"}))))
+            (executor/advance! system run-id)
+            (let [run (run-state system run-id)]
+              (is
+               (= ["acme/app" :awaiting-result]
+                  [(get-in run [:trigger :scm :repository]) (:status run)]))
+              (is
+               (string/includes? (last (first (filter #(= :prompt (first %)) @calls)))
+                                 "Review pull request #4 of acme/app.")))
+            (testing "a repository of another project of the provider fails the run with the reason"
+              (start other-run-id {:pull-request 5 :repository "acme/elsewhere"})
+              (dotimes [_ 6]
+                (executor/advance! system other-run-id))
+              (let [run (run-state system other-run-id)]
+                (is
+                 (= :failed
+                    (:status run)))
+                (is
+                 (string/includes? (pr-str (select-keys run [:error :message :step-errors]))
+                                   "acme/elsewhere belongs to project OTHER, not PLAT"))))))))))
+
+(deftest a-run-continues-the-session-of-the-run-before-it
+  (mock/with-mock-dal
+    (f/with-fakes [_]
+      (let [calls
+            (atom [])
+
+            conversations
+            (atom {})
+
+            {:keys [ctx system]}
+            (f/env {:runs/scm (fake-scm calls)})
+
+            command!
+            (get-in system [:test/edd :command])
+
+            continuation
+            #uuid "33333333-3333-3333-3333-333333333333"
+
+            prompts
+            #(filter (fn [call] (= :prompt (first call))) @calls)]
+        (with-fakes* (space-opencode calls conversations)
+          (fn []
+            (f/command! ctx "alice" {:cmd-id :start-run :id run-id
+                                     :attrs {:team-id "alpha" :workflow-id "review-shared" :inputs {:pull-request 4}}})
+            (executor/advance! system run-id)
+            (command! {:cmd-id :submit-run-result :id run-id
+                       :attrs {:tool "submit_review" :payload {:verdict "REQUEST_CHANGES" :summary "One" :findings []}}})
+            (executor/advance! system run-id)
+            (command! {:cmd-id :start-run :id continuation
+                       :attrs {:tenant "acme" :team-id "alpha" :workflow-id "review-shared"
+                               :inputs {:pull-request 4}
+                               :trigger {:type "api" :client "poller" :continues (str run-id) :root (str run-id)}
+                               :created-by "platform:api"}})
+            (executor/advance! system continuation)
+            (let [first-run (run-state system run-id)
+                  second-run (run-state system continuation)]
+              (testing "the same conversation in the same folder, no new one"
+                (is
+                 (= [(:conversation first-run) :awaiting-result]
+                    [(:conversation second-run) (:status second-run)]))
+                (is
+                 (= 1
+                    (count (filter #(= :create (first %)) @calls))))
+                (is
+                 (= [(str "/session/workspace/runs/" run-id) (str "/session/workspace/runs/" run-id)]
+                    (map second (prompts)))))
+              (testing "the agent is asked to go on from its earlier findings, and told the new run"
+                (is
+                 (string/includes? (last (last (prompts))) "has new commits. Continue your review"))
+                (is
+                 (string/includes? (last (last (prompts))) (str "\"run\": \"" continuation "\""))))
+              (testing "a repeated pass does not prompt again"
+                (#'executor/start-conversation! system (assoc second-run :status :running) (java.time.Instant/now))
+                (is
+                 (= 2
+                    (count (prompts))))))))))))

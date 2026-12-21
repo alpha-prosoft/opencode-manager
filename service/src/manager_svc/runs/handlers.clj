@@ -16,6 +16,7 @@
             [clojure.string :as string]
             [manager-svc.credentials.api :as credentials]
             [manager-svc.http :as http]
+            [manager-svc.paths :as paths]
             [manager-svc.platform.api :as platform]
             [manager-svc.runs.git :as git]
             [manager-svc.runs.model :as model]
@@ -148,10 +149,33 @@ as a question.
 
 (defn- review-scm
   [{:keys [system options] :as ctx}]
-  (let [source
+  (let [declared
         (or (:scm options)
-            (throw (handler-error "The review activity needs options.scm (or a project)")))]
+            (throw (handler-error "The review activity needs options.scm (or a project)")))
+
+        {:keys [repository error]}
+        (platform/scm-repository declared (get-in ctx [:inputs :repository]))
+
+        _
+        (when error
+          (throw (handler-error error)))
+
+        source
+        (assoc declared :repository repository)]
     [source (scm/provider system source (credential! ctx (:credentials source)))]))
+
+(defn- in-project!
+  "Fails unless the repository belongs to the provider's project the source
+   names (Bitbucket: its key), for providers that have projects."
+  [source provider]
+  (when-let [wanted
+             (:project source)]
+    (when-let [project-of
+               (:project-of provider)]
+      (let [actual
+            (project-of (:repository source))]
+        (when-not (= (string/lower-case (str wanted)) (string/lower-case (str actual)))
+          (throw (handler-error (str (:repository source) " belongs to project " (or actual "none") ", not " wanted))))))))
 
 (defn- branch-review?
   [{:keys [options]}]
@@ -166,8 +190,13 @@ as a question.
   (let [[source provider]
         (review-scm ctx)
 
+        _
+        (in-project! source provider)
+
         pr
         ((:pull-request provider) (:repository source) (:pull-request inputs))]
+    (when (:continues ctx)
+      (paths/delete-tree! (repo ctx)))
     (when-not (= (git/host-of (:clone-url pr)) (:git-host provider))
       (throw (handler-error (str "Refusing to clone " (:clone-url pr) ": not hosted on " (:git-host provider)))))
     (git/checkout! (merge (git-access ctx)
@@ -232,10 +261,21 @@ as a question.
          "- The diff (" (:base inputs) "..." (:branch inputs) ") is in `" context-dir "/branch.diff`, "
          "metadata in `" context-dir "/branch.md`.\n"
          review-instructions)
-    (str "Review pull request #" (:pull-request inputs) " of " (get-in options [:scm :repository]) ".\n\n"
-         "- The PR source branch is checked out in `" repo-dir "/`.\n"
-         "- The diff is in `" context-dir "/pr.diff`, metadata in `" context-dir "/pull-request.md`.\n"
-         review-instructions)))
+    (let [repository
+          (or (:repository inputs) (get-in options [:scm :repository]))]
+      (if (:continues ctx)
+        (str "Pull request #" (:pull-request inputs) " of " repository " has new commits. Continue your review of it "
+             "in this conversation.\n\n"
+             "- The PR source branch is checked out anew in `" repo-dir "/`.\n"
+             "- The current diff is in `" context-dir "/pr.diff`, metadata in `" context-dir "/pull-request.md`; "
+             "your previous result is in `" context-dir "/review.json`.\n"
+             "- Go through your earlier findings first: say for each whether it is fixed, and keep only those "
+             "that still apply to the current diff. Then review what changed since.\n"
+             review-instructions)
+        (str "Review pull request #" (:pull-request inputs) " of " repository ".\n\n"
+             "- The PR source branch is checked out in `" repo-dir "/`.\n"
+             "- The diff is in `" context-dir "/pr.diff`, metadata in `" context-dir "/pull-request.md`.\n"
+             review-instructions)))))
 
 (defmethod finalize! "review"
   [{:keys [run options inputs session-url record!] :as ctx} submission]

@@ -247,6 +247,13 @@
   [_system activity-id options]
   (catalog/inputs-schema activity-id options))
 
+(defn scm-repository
+  "{:repository name} of the repository a run of an SCM source is for (its
+   own, or of a source covering a workspace the one the run names), or
+   {:error message}."
+  [scm requested]
+  (spec/scm-repository scm requested))
+
 (defn validate-options
   [_system activity-id options]
   (catalog/validate-options activity-id options))

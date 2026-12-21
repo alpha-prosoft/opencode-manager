@@ -302,3 +302,24 @@
   (is
    (nil?
     (git/check-url "file:///repos/x" ["/repos"]))))
+
+(deftest a-source-covers-one-repository-or-a-workspace
+  (let [one
+        {:repository "acme/app"}
+
+        workspace
+        {:repository "acme/*"}]
+    (is
+     (= [{:repository "acme/app"} {:repository "acme/app"} {:repository "acme/billing"}]
+        [(spec/scm-repository one nil) (spec/scm-repository one "acme/app") (spec/scm-repository workspace "acme/billing")]))
+    (is
+     (every? :error [(spec/scm-repository one "acme/billing")
+                     (spec/scm-repository workspace nil)
+                     (spec/scm-repository workspace "globex/app")
+                     (spec/scm-repository workspace "acme/a/b")
+                     (spec/scm-repository workspace "acme/")]))
+    (testing "a project of team.json may cover a workspace and name the provider's project"
+      (is
+       (= []
+          (:errors (spec/decode spec/project {:id "plat" :scm {:provider "bitbucket" :repository "acme/*" :project "PLAT"
+                                                               :credentials "BITBUCKET_TOKEN"}})))))))

@@ -124,6 +124,10 @@
      :diff
      (fn [repository number]
        (:body (bb :get (str "/repositories/" repository "/pullrequests/" number "/diff"))))
+     :project-of
+     (fn [repository]
+       (get-in (http/json-body (bb :get (str "/repositories/" repository) :params {:fields "project.key"}))
+               [:project :key]))
      :comment
      (fn [repository number content path line]
        (let [body

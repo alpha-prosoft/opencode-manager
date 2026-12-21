@@ -334,6 +334,20 @@ credentials). It applies to people whose claims name the team (`roles/claimed-te
 `:get-my-credentials` lists as `:missing-required`: never to the platform or a tenant admin who isn't the team's
 member; running sessions are left alone.
 
+**One project, several repositories.** An SCM source's `:repository` is one repository or `<workspace>/*`, with
+`:project` naming the provider's project (Bitbucket: its key). A review run of such a source names its
+repository (input `repository`; `platform.spec/scm-repository` decides, `run/repository!` refuses at the start,
+the run's `[:trigger :scm :repository]` keeps it), and `handlers/in-project!` fails the run when the provider
+says the repository is another project's (`:project-of` of the SCM provider map, where a provider has one).
+
+**Continuing a session.** `POST /api/v1/.../runs` with `"continues": <run-id>` starts a run that goes on in the
+session of a finished run of the same client and workflow (`automation/continued!`: 404, 409 while it works,
+422 without a space). Its trigger carries `:continues` and `:root` (the first run of the chain);
+`executor/run-directory` is the root's folder, `executor/continued-conversation` the earlier run's conversation,
+and since that conversation isn't empty a run on a shared server prompts once by finding its own id in the
+messages (`executor/prompted?`). The review handler checks the branch out anew and asks the agent to go
+through its earlier findings (`:continues` in the handler context).
+
 **Levels.** A declaration belongs to a level and is used at that level and below. The tenant declares
 credentials and MCP servers in `tenant.json`; a team declares its own in `team.json` (`credentials`, and objects
 among the ids of `mcp_servers`), with the same schema. `platform.spec/with-team-definitions` appends a team's to

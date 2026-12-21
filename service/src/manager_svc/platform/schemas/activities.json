@@ -159,10 +159,15 @@
               "type": "string"
             },
             "repository": {
-              "description": "workspace/repository (Bitbucket, GitHub) or the project name (Gerrit)",
-              "pattern": "^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$",
+              "description": "workspace/repository (Bitbucket, GitHub) or the project name (Gerrit); workspace/* covers every repository of the workspace, and a run names the one it is for",
+              "pattern": "^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*(/\\*)?$",
               "title": "Repository",
               "type": "string"
+            },
+            "project": {
+              "title": "Project",
+              "type": "string",
+              "description": "The provider's project the repositories must belong to (Bitbucket: the project key)"
             },
             "url": {
               "description": "Base URL of a self-hosted provider (Gerrit), e.g. http://gerrit:8080",
@@ -312,6 +317,12 @@
           "minimum": 1,
           "title": "Pull Request",
           "type": "integer"
+        },
+        "repository": {
+          "title": "Repository",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$",
+          "description": "The repository of the pull request, when the workflow covers a whole workspace"
         }
       },
       "required": [

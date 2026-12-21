@@ -65,12 +65,25 @@
 
 (defn- with-scm
   "The trigger of a run saying where its pull requests live (the workflow's
-   options.scm), so lists name them without reading the workflow."
-  [trigger workflow]
+   options.scm, with the repository the run is for), so lists name them
+   without reading the workflow."
+  [trigger workflow repository]
   (if-let [scm
            (not-empty (select-keys (get-in workflow [:options :scm]) [:provider :repository :url :web-url]))]
-    (assoc trigger :scm scm)
+    (assoc trigger :scm (cond-> scm repository (assoc :repository repository)))
     trigger))
+
+(defn- repository!
+  "The repository a run of a pull request workflow is for: 422 when the run
+   names one its workflow doesn't cover, or names none where it must."
+  [workflow inputs]
+  (when-let [scm
+             (get-in workflow [:options :scm])]
+    (let [{:keys [repository error]}
+          (platform/scm-repository scm (:repository inputs))]
+      (when error
+        (errors/invalid! error))
+      repository)))
 
 (defn created-event
   "The :run-created event of a new run; validates the workflow and inputs."
@@ -87,6 +100,9 @@
         (when (seq errors)
           (errors/invalid! (string/join "; " errors)))
 
+        repository
+        (repository! workflow value)
+
         stamp
         (time/now)]
     {:event-id :run-created
@@ -95,7 +111,7 @@
                      :team-id team-id
                      :workflow-id workflow-id
                      :activity (:activity workflow)
-                     :trigger (with-scm trigger workflow)
+                     :trigger (with-scm trigger workflow repository)
                      :inputs value
                      :created-by created-by
                      :platform-started (boolean platform-started)

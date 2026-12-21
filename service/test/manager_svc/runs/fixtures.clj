@@ -64,6 +64,14 @@
                     :trigger {:type "api"}
                     :options {:scm {:provider "github" :repository "acme/app" :credentials "gh-token"}
                               :post-mode "dry-run"}}
+   "review-any" {:name "Review any repository"
+                 :activity "review"
+                 :agent "reviewer"
+                 :harness "default"
+                 :space "reviews"
+                 :trigger {:type "api"}
+                 :options {:scm {:provider "github" :repository "acme/*" :project "PLAT" :credentials "gh-token"}
+                           :post-mode "dry-run"}}
    "implement" {:name "Implement"
                 :activity "implement"
                 :agent "coder"
@@ -100,7 +108,9 @@
                        [:prompt {:optional true} :string]
                        [:branch {:optional true} :string]]}
    "review" {:id "review" :interactive false :result-tool "submit_review"
-             :inputs [:map {:closed true} [:pull-request [:int {:min 1}]]]}
+             :inputs [:map {:closed true}
+                      [:pull-request [:int {:min 1}]]
+                      [:repository {:optional true} :string]]}
    "implement" {:id "implement" :interactive false :result-tool "submit_implementation"
                 :inputs [:map {:closed true}
                          [:task [:string {:min 10}]]
@@ -159,6 +169,7 @@
                            (when (= "jenkins" server-id) {:id "jenkins" :name "Jenkins" :url "http://jenkins/mcp"}))
    #'platform/activity (fn [_ activity-id] (dissoc (get activities activity-id) :inputs))
    #'platform/validate-inputs (fn [_ activity-id inputs _options] (validate-inputs activity-id inputs))
+   #'platform/scm-repository (fn [scm requested] (manager-svc.platform.spec/scm-repository scm requested))
    #'credentials/secret (fn [_ _tenant secret-name] (str "secret-" secret-name))
    #'credentials/resolve-credential (fn [_ _scope credential-id]
                                       {:value {:secret (str "token-" credential-id)} :source :tenant})

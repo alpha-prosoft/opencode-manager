@@ -6,6 +6,7 @@
             [manager-svc.edge.listener :as listener]
             [manager-svc.platform.api :as platform]
             [manager-svc.runs.automation :as automation]
+            [manager-svc.runs.definitions :as definitions]
             [manager-svc.runs.edd :as runs-edd]
             [manager-svc.sessions.api :as sessions]
             [manager-svc.test-support :as support]
@@ -42,6 +43,7 @@
                                    (throw (ex-info "Run already exists" {:status 409 :message "Run already exists"})))
                                  (swap! runs assoc id (assoc attrs :id id :status :queued)))
                 runs-edd/run-state (fn [_ run-id] (get @runs run-id))
+                definitions/workflow (fn [_ _ _ workflow-id] {:id workflow-id :space (when (= "review" workflow-id) "reviews")})
                 sessions/get-session (constantly nil)
                 workers/kick! (constantly nil)]
     (let [{:keys [status body]}
@@ -158,3 +160,47 @@
     (is
      (= 404
         (first (answer runs (request :get (str "/api/v1/acme/runs/" (random-uuid)) "poller-secret")))))))
+
+(deftest a-finished-run-is-continued-in-its-session
+  (let [runs
+        (atom {})
+
+        start
+        (fn [path token body]
+          (answer runs (request :post path token :body (util/to-json body))))
+
+        [_ first-run]
+        (start start-path "poller-secret" {:inputs {:pull_request 12}})
+
+        continue
+        (fn [& {:keys [path token run] :or {path start-path token "poller-secret" run (:run-id first-run)}}]
+          (start path token {:inputs {:pull_request 12} :continues run}))]
+    (testing "not while the earlier run works"
+      (is
+       (= 409
+          (first (continue)))))
+    (swap! runs update (parse-uuid (:run-id first-run)) assoc :status :completed)
+    (let [[status second-run]
+          (continue)
+
+          recorded
+          (get @runs (parse-uuid (:run-id second-run)))]
+      (is
+       (= 202
+          status))
+      (is
+       (= {:type "api" :client "poller" :continues (:run-id first-run) :root (:run-id first-run)}
+          (:trigger recorded)))
+      (testing "the chain keeps its first run as root"
+        (swap! runs update (parse-uuid (:run-id second-run)) assoc :status :completed)
+        (let [[_ third-run]
+              (continue :run (:run-id second-run))]
+          (is
+           (= [(:run-id second-run) (:run-id first-run)]
+              ((juxt :continues :root) (:trigger (get @runs (parse-uuid (:run-id third-run))))))))))
+    (testing "only the caller's own run of the same workflow, in a space"
+      (is
+       (= [404 404 422]
+          [(first (continue :token "ci-secret"))
+           (first (continue :run (str (random-uuid))))
+           (first (continue :path "/api/v1/acme/teams/devops/workflows/other/runs"))])))))

@@ -105,6 +105,14 @@ A project is a source repository with its CI job. Workflows refer to it with `"p
 | `web_url` | `http(s)://` URL | `url` | Where browsers reach the provider, for links to changes. |
 | `credentials` | credential id | none | A credential granted to the team. |
 
+A project may be more than one repository: `"repository": "acme/*"` covers every repository of the workspace, and `"project"` names the provider's project they must belong to (Bitbucket: the project key), so one project here is one project there.
+
+```json
+{ "id": "platform", "name": "Platform", "scm": { "provider": "bitbucket", "repository": "acme/*", "project": "PLAT", "credentials": "BITBUCKET_TOKEN" } }
+```
+
+A review workflow of such a project reviews pull requests of any of its repositories; each run names the one it is for (`repository`), and a run for a repository of another project fails with the reason. Workflows that need one repository to check out (workspaces, implementations) set their own `options.repository`.
+
 ### ci
 
 | Field | Type | Default | Meaning |
