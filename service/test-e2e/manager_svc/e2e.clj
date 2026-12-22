@@ -639,10 +639,10 @@
               (in-sandbox session-id
                           (str "wget -q -O- --header 'Authorization: Bearer " key "' --header 'Content-Type: application/json' "
                                "--post-data '{\"model\":\"" model "\",\"messages\":[]}' http://manager:8001/llm/v1/chat/completions 2>&1; true")))]
-        (check "gateway rejects a forged key" (string/includes? (post "forged.key" "claude-sonnet-5.5") "401"))
+        (check "gateway rejects a forged key" (string/includes? (post "forged.key" "claude-sonnet-5.6") "401"))
         (check "gateway rejects models outside the harness" (string/includes? (post llm-key "gpt-not-allowed") "403"))
         (check "the session password is not an LLM key"
-               (string/includes? (post (in-sandbox session-id "printf %s \"$OPENCODE_SERVER_PASSWORD\"") "claude-sonnet-5.5") "401"))
+               (string/includes? (post (in-sandbox session-id "printf %s \"$OPENCODE_SERVER_PASSWORD\"") "claude-sonnet-5.6") "401"))
         (check "the sandbox cannot reach the public listener"
                (string/includes? (in-sandbox session-id "wget -q -T 5 -O- http://manager:8000/healthz >/dev/null 2>&1 && echo reachable || echo blocked")
                                  "blocked"))
@@ -955,12 +955,12 @@
     (check "the telemetry key is no LLM key"
            (string/includes? (post-from-sandbox session-id "http://manager:8001/llm/v1/chat/completions"
                                                 [(str "Authorization: Bearer " key)]
-                                                "{\"model\":\"claude-sonnet-5.5\",\"messages\":[]}")
+                                                "{\"model\":\"claude-sonnet-5.6\",\"messages\":[]}")
                              "401"))
     (check "the LLM gateway lists only the harness's models"
            (let [listed
                  (in-sandbox session-id (str "wget -q -O- --header 'Authorization: Bearer " llm-key "' http://manager:8001/llm/v1/models 2>&1; true"))]
-             (and (string/includes? listed "claude-sonnet-5.5") (not (string/includes? listed "claude-opus-5.5")))))
+             (and (string/includes? listed "claude-sonnet-5.6") (not (string/includes? listed "claude-opus-5.6")))))
     (check "people outside the team can't read the live activity"
            (= 404 (error-status (query carol {:query-id :get-session-activity :session-id session-id}))))))
 
@@ -1014,7 +1014,7 @@
   [key]
   (on-sandbox-network
    (str "wget -q -S -O- --header 'Authorization: Bearer " key "' --header 'Content-Type: application/json' "
-        "--post-data '{\"model\":\"claude-sonnet-5.5\",\"messages\":[]}' http://manager:8001/llm/v1/chat/completions 2>&1; true")))
+        "--post-data '{\"model\":\"claude-sonnet-5.6\",\"messages\":[]}' http://manager:8001/llm/v1/chat/completions 2>&1; true")))
 
 (defn stored-audit-events
   "Audit records of a session in the event store, read with psql."
@@ -1143,7 +1143,7 @@
                        now
                        (str (java.time.Instant/now))]
                    [{:cmd-id :append-audit :attrs {:session-id session-id :ts now :type "tool" :key "forged" :body "{}"}}
-                    {:cmd-id :record-usage :attrs {:session-id session-id :model "claude-sonnet-5.5" :ts now}}
+                    {:cmd-id :record-usage :attrs {:session-id session-id :model "claude-sonnet-5.6" :ts now}}
                     {:cmd-id :submit-run-result :id (UUID/randomUUID) :attrs {}}
                     {:cmd-id :record-session-started :id session-id :attrs {}}
                     {:cmd-id :upsert-directory-row
@@ -1174,7 +1174,7 @@
         tools
         (get harnesses ["demo" "whoami-tools"])]
     (check "harnesses say what the sandbox may do"
-           (= ["claude-sonnet-5.5" "gemini-3.5-flash"] (:models (get harnesses ["demo" "sandboxed"])))
+           (= ["claude-sonnet-5.6" "claude-haiku-5.5"] (:models (get harnesses ["demo" "sandboxed"])))
            (get harnesses ["demo" "sandboxed"]))
     (check "a harness is ready when its credentials are available"
            (and (true? (:ready tools)) (= ["WHOAMI_ACCOUNT" "WHOAMI_TOKEN"] (mapv :id (:credentials tools))))
@@ -1595,7 +1595,7 @@
 (def budget-body
   "A call of more than the ops team's daily budget (1000 tokens): the first
    is relayed, the next refused."
-  (str "{\"model\":\"claude-sonnet-5.5\",\"max_tokens\":5,\"messages\":[{\"role\":\"user\",\"content\":\""
+  (str "{\"model\":\"claude-sonnet-5.6\",\"max_tokens\":5,\"messages\":[{\"role\":\"user\",\"content\":\""
        (string/join " " (repeat 1500 "budget"))
        " Reply with ok.\"}]}"))
 

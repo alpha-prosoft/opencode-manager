@@ -32,8 +32,8 @@
      (= :github-copilot
         (get-in value [:llm-connections 0 :type])))
     (is
-     (= {:input 3.0 :output 15.0 :cached-input 0.3}
-        (get-in value [:llm-connections 0 :pricing :claude-sonnet-5.5])))
+     (= {:input 2.0 :output 10.0 :cached-input 0.1}
+        (get-in value [:llm-connections 0 :pricing :claude-sonnet-5.6])))
     (is
      (= ["github.com"]
         (get-in value [:secret-hosts :GITHUB_TOKEN])))
@@ -54,7 +54,7 @@
      (= {:daily-tokens 5000000 :max-running-sessions 10 :idle-minutes 30}
         (:budget value)))
     (is
-     (= [{:id "copilot" :models ["claude-sonnet-5.5" "claude-opus-5.5" "gemini-3.5-flash"]}]
+     (= [{:id "copilot" :models ["claude-sonnet-5.6" "claude-opus-5.6" "claude-haiku-5.5"]}]
         (spec/team-llm-connections tenant "demo" value)))
     (is
      (= ["bitbucket" "jenkins" "whoami" "whoami-account"]

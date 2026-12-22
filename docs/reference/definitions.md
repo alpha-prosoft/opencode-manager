@@ -63,7 +63,7 @@ Set exactly one of `prompt` and `prompt_file`.
 ```json
 {
   "description": "No internet and no file edits: for reviews and analysis.",
-  "llm": { "connection": "copilot", "models": ["claude-sonnet-5.5"] },
+  "llm": { "connection": "copilot", "models": ["claude-sonnet-5.6"] },
   "network": "none",
   "permissions": { "edit": "deny", "bash": "allow" },
   "resources": { "cpus": 1, "memory_mb": 1536 },

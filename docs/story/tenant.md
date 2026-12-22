@@ -34,9 +34,9 @@ Nothing in it is secret. Secrets are referred to by name (`COPILOT_TOKEN`); the 
     "id": "copilot",
     "type": "github-copilot",
     "secret": "COPILOT_TOKEN",
-    "models": ["claude-sonnet-5.5", "claude-opus-5.5", "gemini-3.5-flash"],
+    "models": ["claude-sonnet-5.6", "claude-opus-5.6", "claude-haiku-5.5"],
     "pricing": {
-      "claude-sonnet-5.5": { "input": 3.0, "output": 15.0, "cached_input": 0.3 }
+      "claude-sonnet-5.6": { "input": 2.0, "output": 10.0, "cached_input": 0.1 }
     }
   }
 ]

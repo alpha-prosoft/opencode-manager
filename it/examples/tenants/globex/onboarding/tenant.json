@@ -10,18 +10,19 @@
       "type": "github-copilot",
       "secret": "COPILOT_TOKEN",
       "models": [
-        "claude-sonnet-5.5",
-        "gemini-3.5-flash"
+        "claude-sonnet-5.6",
+        "claude-haiku-5.5"
       ],
       "pricing": {
-        "claude-sonnet-5.5": {
-          "input": 3.0,
-          "output": 15.0,
-          "cached_input": 0.3
+        "claude-sonnet-5.6": {
+          "input": 2.0,
+          "output": 10.0,
+          "cached_input": 0.1
         },
-        "gemini-3.5-flash": {
-          "input": 0.3,
-          "output": 2.5
+        "claude-haiku-5.5": {
+          "input": 0.1,
+          "output": 0.5,
+          "cached_input": 0.01
         }
       }
     }

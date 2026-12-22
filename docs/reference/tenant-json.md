@@ -27,7 +27,7 @@ A minimal valid file:
 {
   "version": 1,
   "llm_connections": [
-    { "id": "copilot", "type": "github-copilot", "secret": "COPILOT_TOKEN", "models": ["claude-sonnet-5.5"] }
+    { "id": "copilot", "type": "github-copilot", "secret": "COPILOT_TOKEN", "models": ["claude-sonnet-5.6"] }
   ],
   "teams": [
     { "id": "demo", "name": "Demo team", "repository": { "url": "https://git.example.com/acme/demo-agents.git" } }
@@ -73,8 +73,8 @@ The secret of an LLM connection is a tenant value only. If you also declare it u
 
 ```json
 "pricing": {
-  "claude-sonnet-5.5": { "input": 3.0, "output": 15.0, "cached_input": 0.3 },
-  "gemini-3.5-flash": { "input": 0.3, "output": 2.5 }
+  "claude-sonnet-5.6": { "input": 2.0, "output": 10.0, "cached_input": 0.1 },
+  "claude-haiku-5.5": { "input": 0.1, "output": 0.5, "cached_input": 0.01 }
 }
 ```
 

@@ -27,7 +27,7 @@ A team can only choose from what the tenant's `tenant.json` offers and grants it
 {
   "version": 1,
   "budget": { "daily_tokens": 5000000, "max_running_sessions": 10, "idle_minutes": 30 },
-  "llm_connections": [{ "id": "copilot", "models": ["claude-sonnet-5.5"] }],
+  "llm_connections": [{ "id": "copilot", "models": ["claude-sonnet-5.6"] }],
   "mcp_servers": ["bitbucket", "jenkins"],
   "projects": [
     {
@@ -76,7 +76,7 @@ What happens at `max_running_sessions`, with the message *Team demo already has 
 
 ```json
 "llm_connections": [
-  { "id": "copilot", "models": ["claude-sonnet-5.5", "gemini-3.5-flash"] }
+  { "id": "copilot", "models": ["claude-sonnet-5.6", "claude-haiku-5.5"] }
 ]
 ```
 

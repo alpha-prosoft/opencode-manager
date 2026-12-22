@@ -114,7 +114,7 @@ A [harness](../reference/concepts.md#terms) is the sandbox an agent works in. `.
   "image": "opencode-platform/opencode-dev:1.19.5",
   "llm": {
     "connection": "copilot",
-    "models": ["claude-sonnet-5.5", "gemini-3.5-flash"]
+    "models": ["claude-sonnet-5.6", "claude-haiku-5.5"]
   },
   "network": "none",
   "permissions": { "bash": "allow", "edit": "allow" },
@@ -143,7 +143,7 @@ A harness that gives the agent Bitbucket tools and a skill, `.platform/harnesses
 {
   "description": "No internet. Bitbucket read-only tools through the platform gateway, with your own credential when you have set one.",
   "image": "opencode-platform/opencode-dev:1.19.5",
-  "llm": { "connection": "copilot", "models": ["claude-sonnet-5.5", "gemini-3.5-flash"] },
+  "llm": { "connection": "copilot", "models": ["claude-sonnet-5.6", "claude-haiku-5.5"] },
   "network": "none",
   "permissions": { "bash": "allow", "edit": "allow" },
   "mcp": ["bitbucket"],

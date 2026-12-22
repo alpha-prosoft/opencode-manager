@@ -267,7 +267,7 @@
         fork
         (id "session:walkthrough-fork")]
     (when (< (get-in (session questions) [:usage :calls] 0) 4)
-      (ask-in-opencode! questions "Tests" "gemini-3.5-flash" "Run the tests and tell me the result.")
+      (ask-in-opencode! questions "Tests" "claude-haiku-5.5" "Run the tests and tell me the result.")
       (answered! "bob's second question" questions 4))
     (when-not (session fork)
       (command! :fork-session fork {:source-id (str "#" walkthrough) :team-id "demo"}))
