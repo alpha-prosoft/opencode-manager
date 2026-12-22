@@ -14,10 +14,12 @@ session, gives the agent exactly the tools its team allowed, and hands back a ch
   gateways, so an agent never sees them. Every LLM call is metered, and every message and tool call lands in a
   tamper-evident audit trail.
 - **Start agent work from one place.** Pick a workflow, fill in a short form, follow progress live, get the result.
-  Reviews also start by themselves when a pull request or Gerrit change appears; other systems start workflows
-  through webhooks.
+  Other systems start work too: your scheduler through the automation API, for example a review for every pull
+  request that goes on in the same session with every push, or any service through a webhook.
 - **Give agents tools safely.** MCP servers (Bitbucket, Jenkins, Jira, your own) run behind the platform's MCP
   gateway, which adds the right credential to each call and enforces a tool allow-list.
+- **One session per run, or one server for many.** By default every run gets a sandbox of its own. A space is one
+  OpenCode server that many runs share, each in its own conversation, for a team or for several.
 - **Share and continue work.** A session is shared with only you, your team or the whole tenant. Anyone who can
   see a session can fork it into their own copy, in a team of theirs, and continue with their own credentials.
 - **Stay in control.** Sandboxes have no internet unless a harness allows it, run read-only and unprivileged, and
@@ -44,9 +46,10 @@ Everything beyond this page is on the documentation site: <https://alpha-prosoft
 | Sign-in (OpenID Connect, JWT), claims parser, Keycloak example, key rotation | [Connect your identity provider](https://alpha-prosoft.github.io/opencode-manager/story/identity/) |
 | Every `MANAGER_*` setting and Helm value | [Server settings](https://alpha-prosoft.github.io/opencode-manager/reference/settings/) |
 | `tenant.json`: LLM connections, images, credentials, MCP servers, teams, sources | [tenant.json](https://alpha-prosoft.github.io/opencode-manager/reference/tenant-json/) |
-| `team.json`: budget, limits, projects, required credentials | [team.json](https://alpha-prosoft.github.io/opencode-manager/reference/team-json/) |
+| `team.json`: budget, limits, projects, spaces, the team's own credentials and MCP servers | [team.json](https://alpha-prosoft.github.io/opencode-manager/reference/team-json/) |
 | Agents, harnesses, workflows, activities, SCM providers | [Workflows, agents and harnesses](https://alpha-prosoft.github.io/opencode-manager/reference/definitions/) |
 | Who provides a credential, which value a call uses, required credentials | [Credentials](https://alpha-prosoft.github.io/opencode-manager/reference/credentials/) |
+| Automation API: start, continue and follow runs from your own scheduler | [Automation API](https://alpha-prosoft.github.io/opencode-manager/reference/api/) |
 | Webhooks: endpoint, authentication, mapping, status codes | [Webhooks](https://alpha-prosoft.github.io/opencode-manager/reference/webhooks/) |
 | Pull request reviews, delivering changes, following builds, Gerrit and Jenkins | [Automate the work](https://alpha-prosoft.github.io/opencode-manager/story/automate/) |
 | Sandbox isolation, gateways, sealed secrets, audit trail | [Security model](https://alpha-prosoft.github.io/opencode-manager/reference/security/) |
@@ -62,9 +65,9 @@ The sources are in [docs/](docs/); `make docs` builds the site and `make docs-se
 |---|---|
 | ![Home: the workflows of the chosen team](docs/guide/img/m11-start-something.png) | ![The start dialog: team, runs as, shared with](docs/guide/img/m12-start-dialog.png) |
 | **Start something.** Home lists the workflows of your team: **Run** for automated ones, **Start session** for interactive ones. | **The start dialog** states the team, whose credentials the run uses and who the session is shared with, then asks for the inputs. |
-| ![A finished run with its result](docs/guide/img/m14-run-result.png) | ![Live activity of a session](docs/guide/img/m18-live-activity.png) |
+| ![A finished run with its result](docs/guide/img/m14-run-result.png) | ![Live activity of a session](docs/guide/img/m20-live-activity.png) |
 | **The result.** A document, a review, or a patch with test results; the session behind it is one click away. | **Live activity.** What the agent is doing, which tools it used and what the harness policy blocked. |
-| ![Sessions: team, owner and shared with](docs/guide/img/m28-sessions.png) | ![A team's page: projects, workflows, settings](docs/guide/img/ta01-team-page.png) |
+| ![Sessions: team, owner and shared with](docs/guide/img/m30-sessions.png) | ![A team's page: projects, workflows, settings](docs/guide/img/ta01-team-page.png) |
 | **Sessions.** Every sandbox you can see, its team and owner, and who it is shared with. Fork one to continue in your own copy. | **A team.** Its projects, workflows, runs, agents and harnesses, and the settings its admins control. |
 
 The [guides](https://alpha-prosoft.github.io/opencode-manager/guide/member/) show every screen.

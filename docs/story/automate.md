@@ -98,6 +98,8 @@ GET /api/v1/<tenant>/runs/<run-id>
 
 Every answer is in the [Automation API reference](../reference/api.md).
 
+A pull request usually gets more than one push. To review each push in the session that holds the earlier findings, instead of a new one, run the workflow in a [space](../reference/team-json.md#spaces) and send `"continues": "<run-id>"` with the next start; see [Continue a session](../reference/api.md#continue-a-session).
+
 ### The reference scheduler
 
 The repository ships a scheduler that does this for pull requests: `it/poller`, a small Temporal worker written in Python. Use it as it is or as a model for your own. Its configuration is one JSON file. This is `it/poller/examples/acme-ci.json`:

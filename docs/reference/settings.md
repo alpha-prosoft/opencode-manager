@@ -104,7 +104,7 @@ With the chart, put the files into a ConfigMap and name it in `trustedCertificat
 | `MANAGER_DATA_DIR` | `/data` | The manager's own data: generated keys and, by default, repository checkouts. | `managerStorage` (volume) |
 | `MANAGER_SHARED_MOUNT_PATH` | `/shared` | Where the volume with session workspaces is mounted in the manager. | — |
 
-With `MANAGER_STORE=postgres` the database connection comes from edd-core's own variables, without the prefix: `EDD_POSTGRES_HOST` and `EDD_POSTGRES_PASSWORD` (and `EDD_POSTGRES_PORT`, default `5432`). The manager connects as user `postgres` to database `postgres`.
+With `MANAGER_STORE=postgres` the database connection comes from edd-core's own variables, without the prefix: `EDD_POSTGRES_HOST` and `EDD_POSTGRES_PASSWORD` (and `EDD_POSTGRES_PORT`, default `5432`). An image built with an edd-core older than AP-1175 reads `DatabaseEndpoint` and `DatabasePassword` instead; the compose file and the chart set both. The manager connects as user `postgres` to database `postgres`.
 
 ## Listeners and addresses
 
