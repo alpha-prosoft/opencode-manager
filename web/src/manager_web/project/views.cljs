@@ -126,7 +126,8 @@
                          :meta [[chips/team-chip (:id team) (el/id els/team-chip)]
                                 [:> Chip {:icon (r/as-element [:> ProjectIcon]) :data-testid (el/id els/repository)
                                           :label (r/as-element [layout/mono (project-card/repository-label project)])}]
-                                [:> Chip {:label (str "branch " (:branch project)) :data-testid (el/id els/branch)}]
+                                (when-let [branch (project-card/branch-label project)]
+                                  [:> Chip {:label branch :data-testid (el/id els/branch)}])
                                 (when ci
                                   [:> Chip {:label ci :data-testid (el/id els/ci)}])]}]))
 

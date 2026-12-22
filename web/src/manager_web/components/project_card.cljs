@@ -16,7 +16,15 @@
 
 (defn repository-label
   [{:keys [scm]}]
-  (string/join " " (remove string/blank? [(some-> (:provider scm) name) (:repository scm)])))
+  (string/join " " (remove string/blank? [(some-> (:provider scm) name)
+                                          (:repository scm)
+                                          (some->> (:project scm) (str "project "))])))
+
+(defn branch-label
+  "The project's branch; a project of a whole workspace has none of its own."
+  [{:keys [scm branch]}]
+  (when-not (string/ends-with? (str (:repository scm)) "/*")
+    (str "branch " branch)))
 
 (defn ci-label
   [{:keys [ci]}]
@@ -26,7 +34,7 @@
 
 (defn project-card
   "card-el-id is the el-id of the card for a project."
-  [{:keys [show-team? card-el-id]} {:keys [id team-id team-name branch workflows] :as project}]
+  [{:keys [show-team? card-el-id]} {:keys [id team-id team-name workflows] :as project}]
   [:> Card
    [:> CardActionArea (merge (layout/nav-props :project {:team-id team-id :project-id id})
                              {:sx (:full-height theme/sx)
@@ -40,7 +48,8 @@
        [RawTypography {:variant "body2" :color "text.secondary"} team-name])
      [RawTypography {:variant "body2" :sx (:mono-wrap theme/sx)} (repository-label project)]
      [layout/row
-      [:> Chip {:label (str "branch " branch)}]
+      (when-let [branch (branch-label project)]
+        [:> Chip {:label branch}])
       (when (some? workflows)
         [:> Chip {:variant "filled" :label (format/plural workflows "workflow")}])
       (when-let [ci (ci-label project)]

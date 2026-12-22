@@ -19,7 +19,7 @@
   (cond
     (nil? provider) nil
     (spec/self-hosted? provider) (or web-url url)
-    :else (string/replace (spec/scm-clone-url scm) #"\.git$" "")))
+    :else (string/replace (spec/scm-clone-url scm) #"(/\*)?\.git$" "")))
 
 (defn view
   "A project of team as every query shows it; never its credential or the
@@ -30,7 +30,7 @@
            :team-id (:id team)
            :team-name (or (:name team) (:id team))
            :branch (or branch "main")
-           :scm (select-keys scm [:provider :repository :web-url])
+           :scm (select-keys scm [:provider :repository :project :web-url])
            :repository-url (repository-url scm)}
     ci (assoc :ci (select-keys ci [:mcp-server :jobs :job]))))
 

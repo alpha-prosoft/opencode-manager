@@ -191,15 +191,26 @@
    result."
   [{:keys [team-session? workflow activity]}]
   (cond
+    (and (space-of workflow) (or team-session? (interactive? workflow activity)))
+    "Opens a conversation on the shared server of the space, where its members work together. It reports no result."
+
+    (space-of workflow)
+    "Starts a run: the agent works in a conversation of its own on the space's shared server and reports a result, which you can follow on the run page."
+
     team-session? "Starts an interactive session that belongs to the team and works with the team's credentials, not yours. Its members work in it; it reports no result."
     (interactive? workflow activity) "Starts an interactive session: a sandbox with the workflow's agent that you work in yourself. Open it as soon as it's ready; it reports no result."
     :else "Starts a run: the agent works alone in its own sandbox and reports a result, which you can follow on the run page."))
 
 (defn runs-as-text
   "Whose credentials the new run or session works with."
-  [me team-id team-session?]
-  (if team-session?
+  [me team-id team-session? space]
+  (cond
+    space
+    (str "The shared space " space ". Credentials: those of the space's team, else " (:tenant me) "'s; never yours.")
+
+    team-session?
     (str "Team " (roles/team-name me team-id) ". Credentials: " (roles/credential-order me team-id nil) "; never yours.")
+    :else
     (str "You (" (:sub me) "). Credentials: " (roles/credential-order me team-id "your") ".")))
 
 (defn team-text
@@ -242,13 +253,13 @@
    [RawTypography {:component "dt" :variant "body2" :sx (:context-label theme/sx)} "Runs as"]
    [RawTypography {:component "dd" :variant "body2" :el-id els/run-dialog-runs-as
                    :data-scope (if team-session? "team" "person")}
-    (runs-as-text me team-id team-session?)]
+    (runs-as-text me team-id team-session? (space-of (:workflow dialog)))]
    [RawTypography {:component "dt" :variant "body2" :sx (:context-label theme/sx)} "Shared with"]
    [RawBox {:component "dd"}
     (if-let [space (space-of (:workflow dialog))]
       [RawTypography {:variant "body2" :el-id els/run-dialog-space}
        (str "Everyone who sees the shared space " space
-            ": it works there beside other runs, with the credentials of the space's team and the tenant.")]
+            ", where it works beside other runs.")]
       [visibility-select dialog me])]])
 
 (defn missing-credentials

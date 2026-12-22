@@ -183,7 +183,11 @@
 (defn source-label
   [{:keys [repository]}]
   (let [kind
-        (get {:git "Git" :url "Archive" :path "Local folder"} (kw (:type repository)))]
-    (str kind ": " (or (:url repository) (:location repository))
-         (when-not (string/blank? (:branch repository))
-           (str " (" (:branch repository) ")")))))
+        (kw (:type repository))]
+    (case kind
+      :parent "A folder of the tenant's configuration"
+      :inline "Written in the tenant's configuration"
+      (str (get {:git "Git" :url "Archive" :path "Local folder"} kind) ": "
+           (or (:url repository) (:location repository))
+           (when-not (string/blank? (:branch repository))
+             (str " (" (:branch repository) ")"))))))

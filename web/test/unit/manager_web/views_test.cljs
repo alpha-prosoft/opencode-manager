@@ -5,6 +5,7 @@
             [manager-web.components.audit :as audit]
             [manager-web.components.live-activity :as live-activity]
             [manager-web.components.project-card :as project-card]
+            [manager-web.format :as format]
             [manager-web.harnesses.views :as harnesses]
             [manager-web.team.views :as team]))
 
@@ -102,3 +103,23 @@
         [(team/space-sharing me "devops" {:level "team" :team "devops" :teams ["devops"]})
          (team/space-sharing me "devops" {:level "tenant" :team "devops" :teams ["devops" "payments"]})
          (team/space-sharing me "payments" {:level :tenant :team "devops" :teams ["devops" "payments"]})]))))
+
+(deftest a-project-of-a-whole-workspace-has-no-branch
+  (let [one
+        {:branch "main" :scm {:provider :bitbucket :repository "acme/shop"}}
+
+        workspace
+        {:branch "main" :scm {:provider :bitbucket :repository "acme/*" :project "PLAT"}}]
+    (is
+     (= ["branch main" nil]
+        [(project-card/branch-label one) (project-card/branch-label workspace)]))
+    (is
+     (= ["bitbucket acme/shop" "bitbucket acme/* project PLAT"]
+        [(project-card/repository-label one) (project-card/repository-label workspace)]))))
+
+(deftest a-team-configured-beside-its-tenant-says-so
+  (is
+   (= ["Git: https://git.example.com/t.git (main)" "A folder of the tenant's configuration"
+       "Written in the tenant's configuration"]
+      (mapv #(format/source-label {:repository %})
+            [{:type :git :url "https://git.example.com/t.git" :branch "main"} {:type "parent"} {:type :inline}]))))

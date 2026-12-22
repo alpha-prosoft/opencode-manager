@@ -87,10 +87,10 @@
 (deftest the-dialog-says-whose-credentials-run
   (is
    (= "You (bob). Credentials: your own where set, else Operations', else acme's."
-      (workflows/runs-as-text me "ops" false)))
+      (workflows/runs-as-text me "ops" false nil)))
   (is
    (= "Team Operations. Credentials: Operations', else acme's; never yours."
-      (workflows/runs-as-text me "ops" true)))
+      (workflows/runs-as-text me "ops" true nil)))
   (is
    (= "Operations (ops) · you are an admin"
       (workflows/team-text me "ops"))))
@@ -139,4 +139,9 @@
     (is
      (nil? (:visibility dialog)))
     (is
-     (not (contains? (get-in (workflows/submit-spec dialog (random-uuid)) [:command :attrs]) :visibility)))))
+     (not (contains? (get-in (workflows/submit-spec dialog (random-uuid)) [:command :attrs]) :visibility)))
+    (is
+     (= "The shared space workbench. Credentials: those of the space's team, else acme's; never yours."
+        (workflows/runs-as-text {:sub "bob" :tenant "acme"} "demo" false "workbench")))
+    (is
+     (re-find #"shared server of the space" (workflows/dialog-intro dialog)))))

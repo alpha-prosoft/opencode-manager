@@ -112,3 +112,8 @@
      (= {:provider "bitbucket" :repository "acme/shop"}
         (get-in (projects/apply-project team {:project "shop" :activity "implement" :options {}})
                 [:workflow :options :pull_request])))))
+
+(deftest a-workspaces-link-goes-to-the-workspace
+  (is
+   (= ["https://bitbucket.org/acme/shop" "https://bitbucket.org/acme"]
+      (mapv #(projects/repository-url {:provider :bitbucket :repository %}) ["acme/shop" "acme/*"]))))
