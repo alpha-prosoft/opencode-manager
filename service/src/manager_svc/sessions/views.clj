@@ -8,7 +8,10 @@
 (defn session-view
   "The session as who (a caller map or an edge identity) sees it."
   [system statuses session who]
-  (let [viewer
+  (let [session
+        (access/declared system session)
+
+        viewer
         (access/viewer who)
 
         blocked

@@ -11,7 +11,7 @@
           workflows in a space continue, and one run at a time: 409 while
           the earlier one works.
      GET  /api/v1/<tenant>/runs/<run-id>
-          → {:run-id :status :session-id :session-url :result}
+          → {:run-id :status :session-id :session-url :error :result}
 
    The caller is an API client of the tenant (tenant.json api_clients:
    {id secret teams}) and sends its secret as a bearer token; the secret is
@@ -124,6 +124,7 @@
          :workflow-id (:workflow-id found)
          :session-id (some-> (:session-id found) str)
          :session-url (some->> (:session-id found) (sessions/get-session system) (sessions/page-url system))
+         :error (:error found)
          :result (:result found)}))
 
 (defn- existing
@@ -144,7 +145,7 @@
             (errors/not-found! "The run to continue was not found"))]
     (when-not (and (= team-id (:team-id earlier)) (= workflow-id (:workflow-id earlier)))
       (errors/invalid! "A run continues a run of the same workflow"))
-    (when-not (model/finished? earlier)
+    (when (model/needs-work? earlier)
       (errors/fail! 409 "The run to continue is still working"))
     (when-not (:space (definitions/workflow system tenant team-id workflow-id))
       (errors/invalid! "Only a workflow in a space keeps a session to continue"))

@@ -587,9 +587,13 @@
                          (vec (for [[kind _ prompted _ _ text] @calls
                                     :when (and (= :prompt kind) (= conversation prompted))]
                                 {:info {:role "user"} :parts [{:type "text" :text text}]})))
-   #'opencode/session-statuses (fn [_ _] {})
+   #'opencode/session-statuses (fn [_ _]
+                                 (if (some #{[:agent-stopped]} @calls)
+                                   {}
+                                   (into {} (for [{:keys [id]} (mapcat val @conversations)] [id {:type "busy"}]))))
+   #'executor/submission-grace-seconds -1
    #'opencode/last-reply (fn [_ _ _] "done")
-   #'opencode/abort! (fn [_ _ _] nil)})
+   #'opencode/abort! (fn [{:keys [directory]} _ conversation] (swap! calls conj [:abort directory conversation]))})
 
 (deftest runs-of-a-space-share-one-session-each-in-its-own-folder
   (mock/with-mock-dal
@@ -721,7 +725,13 @@
            (executor/space-session-id "acme" shared)))
     (is
      (= ["beta-reviewer" "reviewer"]
-        [(executor/space-agent-id shared "beta" "reviewer") (executor/space-agent-id own "alpha" "reviewer")]))))
+        [(executor/space-agent-id shared "beta" {:id "review" :agent "reviewer"})
+         (executor/space-agent-id own "alpha" {:id "review" :agent "reviewer"})]))
+    (testing "a workflow with instructions of its own gets an agent of its own"
+      (is
+       (= ["beta-engineer-support" "engineer-migration"]
+          [(executor/space-agent-id shared "beta" {:id "support" :agent "engineer" :options {:instructions-file "a.md"}})
+           (executor/space-agent-id own "alpha" {:id "migration" :agent "engineer" :options {:instructions-file "b.md"}})])))))
 
 (deftest a-stopped-space-picks-up-a-changed-configuration
   (mock/with-mock-dal
@@ -951,3 +961,141 @@
                 (is
                  (= 2
                     (count (prompts))))))))))))
+
+(defn- in-space
+  "Calls f with the pieces a test of runs in the space `reviews` needs."
+  [f]
+  (mock/with-mock-dal
+    (f/with-fakes [store]
+      (let [calls
+            (atom [])
+
+            conversations
+            (atom {})
+
+            {:keys [ctx system]}
+            (f/env {:runs/scm (fake-scm calls)})]
+        (with-fakes* (space-opencode calls conversations)
+          (fn []
+            (f {:store store :calls calls :conversations conversations :ctx ctx :system system
+                :space (executor/space-session-id "acme" "alpha" "reviews")
+                :start! (fn [id trigger]
+                          ((get-in system [:test/edd :command])
+                           {:cmd-id :start-run :id id
+                            :attrs {:tenant "acme" :team-id "alpha" :workflow-id "review-shared"
+                                    :inputs {:pull-request 4}
+                                    :trigger (merge {:type "api" :client "poller"} trigger)
+                                    :created-by "platform:api"}}))
+                :submit! (fn [id]
+                           ((get-in system [:test/edd :command])
+                            {:cmd-id :submit-run-result :id id
+                             :attrs {:tool "submit_review"
+                                     :payload {:verdict "APPROVE" :summary "Fine" :findings []}}}))})))))))
+
+(deftest a-space-that-is-down-is-started-by-the-next-run
+  (in-space
+   (fn [{:keys [store system space start!]}]
+     (start! run-id nil)
+     (executor/advance! system run-id)
+     (swap! store assoc-in [space :error] "Could not pull image")
+     (start! other-run-id nil)
+     (executor/advance! system other-run-id)
+     (is
+      (= [nil :awaiting-result]
+         [(get-in @store [space :error]) (:status (run-state system other-run-id))])))))
+
+(deftest a-space-that-moved-to-another-team-says-what-to-do
+  (in-space
+   (fn [{:keys [store system space start!]}]
+     (start! run-id nil)
+     (executor/advance! system run-id)
+     (swap! store assoc-in [space :team-id] "beta")
+     (start! other-run-id nil)
+     (executor/advance! system other-run-id)
+     (is
+      (string/includes? (:error (run-state system other-run-id)) "delete its session")))))
+
+(deftest a-cancelled-run-stops-its-agent-but-not-the-space
+  (in-space
+   (fn [{:keys [store calls ctx system space start!]}]
+     (start! run-id nil)
+     (executor/advance! system run-id)
+     (f/command! ctx "carol" {:cmd-id :cancel-run :id run-id})
+     (executor/advance! system run-id)
+     (is
+      (= [[[:abort (str "/session/workspace/runs/" run-id) "conv-1"]] nil]
+         [(filter #(= :abort (first %)) @calls) (get-in @store [space :stopped])])))))
+
+(deftest a-nudge-goes-to-the-workflows-own-agent-and-names-the-run
+  (in-space
+   (fn [{:keys [calls system start!]}]
+     (start! run-id nil)
+     (executor/advance! system run-id)
+     (swap! calls conj [:agent-stopped])
+     (executor/advance! system run-id)
+     (let [[_ _ conversation _ agent text]
+           (second (filter #(= :prompt (first %)) @calls))]
+       (is
+        (= ["conv-1" "reviewer"]
+           [conversation agent]))
+       (is
+        (string/includes? text "You have not submitted your result yet"))
+       (is
+        (string/includes? text (str "\"run\": \"" run-id "\"")))))))
+
+(deftest runs-of-one-chain-take-turns
+  (in-space
+   (fn [{:keys [calls system start! submit!]}]
+     (let [third
+           #uuid "33333333-3333-3333-3333-333333333333"
+
+           chain
+           {:continues (str run-id) :root (str run-id)}
+
+           status
+           #(:status (run-state system %))]
+       (start! run-id nil)
+       (executor/advance! system run-id)
+       (submit! run-id)
+       (executor/advance! system run-id)
+       (start! other-run-id chain)
+       (Thread/sleep 5)
+       (start! third chain)
+       (executor/advance! system third)
+       (executor/advance! system other-run-id)
+       (executor/advance! system third)
+       (is
+        (= [:awaiting-result :preparing]
+           [(status other-run-id) (status third)]))
+       (submit! other-run-id)
+       (executor/advance! system other-run-id)
+       (executor/advance! system third)
+       (is
+        (= [:completed :awaiting-result]
+           [(status other-run-id) (status third)]))
+       (is
+        (= 1
+           (count (filter #(= :create (first %)) @calls))))))))
+
+(deftest a-chain-whose-space-was-made-anew-starts-a-new-conversation
+  (in-space
+   (fn [{:keys [conversations system start! submit!]}]
+     (start! run-id nil)
+     (executor/advance! system run-id)
+     (submit! run-id)
+     (executor/advance! system run-id)
+     (reset! conversations {"elsewhere" [{:id "conv-9" :title "other"}]})
+     (start! other-run-id {:continues (str run-id) :root (str run-id)})
+     (executor/advance! system other-run-id)
+     (is
+      (= [:awaiting-result "conv-2"]
+         ((juxt :status :conversation) (run-state system other-run-id)))))))
+
+(deftest a-run-in-a-space-cannot-be-private
+  (in-space
+   (fn [{:keys [ctx]}]
+     (is
+      (thrown-with-msg? clojure.lang.ExceptionInfo #"can't be private"
+                        (f/command! ctx "alice" {:cmd-id :start-run :id run-id
+                                                 :attrs {:team-id "alpha" :workflow-id "review-shared"
+                                                         :inputs {:pull-request 4} :visibility "private"}}))))))

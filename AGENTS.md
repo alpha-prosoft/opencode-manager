@@ -345,7 +345,7 @@ session of a finished run of the same client and workflow (`automation/continued
 422 without a space). Its trigger carries `:continues` and `:root` (the first run of the chain);
 `executor/run-directory` is the root's folder, `executor/continued-conversation` the earlier run's conversation,
 and since that conversation isn't empty a run on a shared server prompts once by finding its own id in the
-messages (`executor/prompted?`). The review handler checks the branch out anew and asks the agent to go
+messages (`executor/prompted?`). Runs of one chain take turns (`executor/waits-for-its-chain?`). The review handler checks the branch out anew and asks the agent to go
 through its earlier findings (`:continues` in the handler context).
 
 **Levels.** A declaration belongs to a level and is used at that level and below. The tenant declares
@@ -377,8 +377,13 @@ member team's agents as `<team>-<agent>` (`executor/space-agent-id`). A space re
 its sandbox was built from (label `:space-version`, `executor/sandbox-version`); a run that finds it stopped
 with another one gives it the new sandbox (`sessions.api/replace-sandbox!`, container made anew), a running
 space keeps what it started with. Member teams' agents are named `<team>-<agent>`, so runs of other teams work with the
-host team's and the tenant's credential values; its label `:space-teams` (ids or `*`) lets those teams'
-members see and work in it (`sessions.access/space-member?`). A space's session also answers on
+host team's and the tenant's credential values. Who sees and works in a space is read from its declaration at
+every check (`sessions.access/declared`, `platform.api/declared-space`), never from what the session was created
+with; the label `:space-teams` only marks a space of the tenant. OpenCode scopes status and events to a
+directory, so whatever asks a space's server as a whole goes through `opencode/busy-anywhere?` (idle reaper) or
+`/global/event` (audit collector). `executor/ensure-space-session!` also starts a space that failed or died, a
+deleted one may be created again (`commands/create-session`), and a cancelled or failed run aborts only its own
+conversation (`executor/release-session!`). A space's session also answers on
 `<space>--<team>--<tenant>.<domain>` (a tenant space: `<space>--<tenant>`): `sessions.links/space-host-label`
 names it, the routers add it as a second host of the session's route, and `links/session-id-from-host` turns
 it back into the session id by deriving it (`links/space-session-id`), so no table of names exists and the
@@ -473,7 +478,7 @@ keys and keyword enum values.
 | — | edge PUT `/api/webhooks/{id}` body `{name description scope target auth {type header-name username algorithm timestamp-header tolerance-seconds secret?} mapping allowed-ips allow-get rate-limit-per-minute enabled}` (the edge seals `auth.secret` and sends only these fields as `:save-webhook`, whose schema is closed; tenant admins any scope, team admins their teams' and projects'; an HMAC webhook maps inputs from the body only and can't allow GET; a project's webhook never targets another project's workflow; failures answer their HTTP status with `{:detail}`); cmd `:delete-webhook {:id}` | webhooks |
 | — | edge POST `/api/webhooks/{id}/rotate` → `{:secret}` once (sends `:set-webhook-secret` sealed); POST `/api/webhooks/{id}/test` body `{method body headers query}` → `{:status :body :request}` of a real signed call to the public endpoint (those who manage it), marked by the process's test token, which also lets it skip the allowed addresses; failures of both answer their HTTP status with `{:detail}` | webhooks |
 | — | public POST/PUT (GET when allowed) `/hooks/{tenant}/{id}`, no cookies or login: 202 `{:run-id :delivery-id}`, 401 auth, 403 source address, 404 unknown/disabled/other tenant, 405 method, 422 `{:detail :errors [{:field :message}]}`, 429 rate limit (accepted calls per webhook, refused ones per webhook and source address; never recorded), 500 `{:detail}` when the delivery itself fails (recorded); starts `:start-run` as the platform with `:trigger {:type "webhook" :webhook-id :webhook-name :delivery-id}` and records `:record-webhook-delivery` | webhooks |
-| — | public POST `/api/v1/{tenant}/teams/{team}/workflows/{workflow}/runs` body `{inputs continues?}` (`continues`: a finished run of the client's whose session this one goes on in, see Continuing a session), `Authorization: Bearer <secret of a tenant.json api_clients entry>` (`manager-svc.runs.automation`; no cookies or login): 202 `{:run-id}`; with `Idempotency-Key` the run id is `automation/run-id-of` tenant, client and key, so a repeated key answers 200 `{:run-id :status :existing true ...}`; 401 wrong token or unknown tenant, 403 a team the client isn't granted; starts `:start-run` as the platform with `:trigger {:type "api" :client :key}`. GET `/api/v1/{tenant}/runs/{run-id}` → `{:run-id :status :team-id :workflow-id :session-id :session-url :result}` of a run that client started, 404 otherwise. This is how an outside scheduler (Temporal in `it/poller`) starts and follows work | runs |
+| — | public POST `/api/v1/{tenant}/teams/{team}/workflows/{workflow}/runs` body `{inputs continues?}` (`continues`: a finished run of the client's whose session this one goes on in, see Continuing a session), `Authorization: Bearer <secret of a tenant.json api_clients entry>` (`manager-svc.runs.automation`; no cookies or login): 202 `{:run-id}`; with `Idempotency-Key` the run id is `automation/run-id-of` tenant, client and key, so a repeated key answers 200 `{:run-id :status :existing true ...}`; 401 wrong token or unknown tenant, 403 a team the client isn't granted; starts `:start-run` as the platform with `:trigger {:type "api" :client :key}`. GET `/api/v1/{tenant}/runs/{run-id}` → `{:run-id :status :team-id :workflow-id :session-id :session-url :error :result}` of a run that client started, 404 otherwise. This is how an outside scheduler (Temporal in `it/poller`) starts and follows work | runs |
 | — | the same call with an `Idempotency-Key` header (at most 200 characters): the run id is `delivery/run-id-of` webhook and key, so a repeated key answers 200 `{:run-id :status :existing true ...}` and starts nothing; public GET `/hooks/{tenant}/{id}/runs/{run-id}` (the webhook's auth, source address and rate limit, never recorded) → `{:run-id :status :session-id :session-url :result}` of a run this webhook started, 404 for any other. This is how an outside scheduler starts and follows work | webhooks |
 
 Secrets never travel in an edd command: edd persists command bodies in its

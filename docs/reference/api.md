@@ -51,6 +51,8 @@ The new run works in the same conversation and the same folder as the run it con
 
 - The workflow must run in a [space](team-json.md#spaces): that is where the session is kept.
 - The earlier run must be the caller's own, of the same workflow, and finished: `409` while it still works, `404` when it isn't the caller's.
+- Runs that continue the same session take turns: one started while another still works waits for it.
+- When the space's session was deleted meanwhile, the run starts a new conversation and reviews from the beginning.
 - Give each push its own `Idempotency-Key`, for example `acme/infrastructure#412@<commit>`, so a repeated call for the same commit starts nothing.
 
 ## Follow a run
@@ -68,7 +70,7 @@ Authorization: Bearer <token>
 }
 ```
 
-`status` is `queued`, `preparing`, `running`, `awaiting-result`, `finalizing` or `following-ci` while the run works, then `completed`, `failed` or `cancelled`. `session-id`, `session-url` and `result` appear once there is one. A client reads only runs it started; any other answers `404`.
+`status` is `queued`, `preparing`, `running`, `awaiting-result`, `finalizing` or `following-ci` while the run works, then `completed`, `failed` or `cancelled`. `session-id`, `session-url` and `result` appear once there is one; a failed run says why in `error`. A client reads only runs it started; any other answers `404`.
 
 ## A reference scheduler
 

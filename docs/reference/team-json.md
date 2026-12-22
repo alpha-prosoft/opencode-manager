@@ -165,11 +165,13 @@ By default every run gets a sandbox of its own: one container, one OpenCode serv
 How a space behaves:
 
 - It is a team session. The platform owns it and it works with the team's and the tenant's credential values, never a person's, whoever started the run.
-- The first run that needs it creates and starts it. It stops when idle, like any session, and the next run starts it again. It is one running session of the team, however many runs work in it.
+- The first run that needs it creates and starts it. It stops when idle, like any session, and the next run starts it again, also after a failed start or after someone deleted its session (then it starts empty). It is one running session of the team, however many runs work in it.
 - Its address stays the same and can be read: `<space>--<team>--<tenant>.<domain>`, for example `code-review--devops--acme.opencode.example.com` (a space of the tenant: `<space>--<tenant>.<domain>`). It also answers on its session id's host like every session. A name longer than 63 characters gets only the latter.
 - Its configuration holds the agent of every workflow that names the space; each run's conversation is answered by its own workflow's agent.
 - The server can't tell from a call which run a result belongs to, so the agent is told its run's id and passes it when it submits the result.
+- Nobody can keep a run in a space to themselves, and who sees the space is set only here, not on its session.
 - Token usage is recorded for the space's session as a whole, not per run.
+- All runs of a space spend the same LLM account's rate limit. Many starting at once may exceed it; such a run fails with the provider's message, so let your scheduler try again later.
 - A space takes a changed harness, or changed agents of its workflows, the next time it starts: a run that finds the space stopped rebuilds its server from the current configuration. A running space keeps what it started with, so stop its session to apply a change at once.
 - The team's page lists its spaces under **Sessions**: who shares each, the workflows that run in it and its state, with a link to its session.
 

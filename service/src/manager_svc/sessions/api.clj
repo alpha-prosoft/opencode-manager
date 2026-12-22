@@ -110,6 +110,10 @@
     (records/kick-lifecycle!)
     (get-session system session-id)))
 
+(defn- running?
+  [system session-id]
+  (backend/active? (live/backend-of system) session-id))
+
 (defn space-session-id
   "The one session of a space: of a team's, or (team-id nil) of one the
    tenant opens to several teams."
@@ -117,13 +121,13 @@
   (links/space-session-id tenant team-id space-id))
 
 (defn replace-sandbox!
-  "Gives a stopped session another sandbox: its files are written anew and
-   its container is made again at the next start. Answers false, changing
-   nothing, while the session runs or is being started or stopped."
+  "Gives a session that doesn't run another sandbox: its files are written
+   anew and its container is made again at the next start. Answers false,
+   changing nothing, while it runs or is being started or stopped."
   [system session-id sandbox]
   (let [session
         (records/one system session-id)]
-    (if (and session (:stopped-at session) (nil? (:pending session)))
+    (if (and session (nil? (:pending session)) (not (running? system session-id)))
       (do
         (storage/write-sandbox! (:settings system) session-id sandbox)
         (backend/delete! (live/backend-of system) session-id)
@@ -134,6 +138,15 @@
   [system session-id]
   (records/command! system :start-session session-id)
   (records/kick-lifecycle!))
+
+(defn ensure-started!
+  "Starts the session unless it runs or is on its way: also one whose last
+   start failed or whose container died."
+  [system session-id]
+  (let [session
+        (records/one system session-id)]
+    (when (and session (nil? (:pending session)) (not (running? system session-id)))
+      (start-session! system session-id))))
 
 (defn stop-session!
   [system session-id]
@@ -177,9 +190,17 @@
   (backend/service-url (live/backend-of system) session-id))
 
 (defn entry-url
-  "Public URL a person opens to enter the session."
-  [system session]
-  (links/entry-url (:settings system) session))
+  "Public URL a person opens to enter the session, at {:conversation :run}
+   when given."
+  ([system session]
+   (entry-url system session nil))
+  ([system session target]
+   (links/entry-url (:settings system) session target)))
+
+(defn entry-path
+  "entry-url below the manager's own address, as the UI links it."
+  [session target]
+  (links/entry-path session target))
 
 (defn page-url
   "Public URL of the session's page in the UI."

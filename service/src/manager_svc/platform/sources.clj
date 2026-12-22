@@ -262,22 +262,40 @@
              [(under (key-text file)) text])))))
 
 (defn materialize!
-  "Writes the files of an inline source as the whole content of target;
-   returns their fingerprint. A file outside target is refused."
+  "Makes the files of an inline source the whole content of target; returns
+   their fingerprint. They are written beside target and swapped in, and
+   not at all when nothing changed, so runs reading target meanwhile find
+   it whole. A file outside target is refused."
   [target files]
   (let [root
         (paths/resolved target)]
     (doseq [relative (keys files)]
       (when-not (.startsWith (.normalize (.resolve root (str relative))) root)
         (throw (source-error (str "inline source: " relative " is outside the source")))))
-    (paths/delete-tree! target)
-    (doseq [[relative text] files]
-      (let [file
-            (io/file (str root) (str relative))]
-        (io/make-parents file)
-        (spit file text)))
-    (.mkdirs (io/file target))
-    (fingerprint target)))
+    (let [target-file
+          (io/file target)
+
+          staging
+          (io/file (.getParentFile (.getAbsoluteFile target-file)) (str (.getName target-file) ".new"))
+
+          _
+          (do
+            (paths/delete-tree! staging)
+            (.mkdirs staging)
+            (doseq [[relative text] files]
+              (let [file
+                    (io/file staging (str relative))]
+                (io/make-parents file)
+                (spit file text))))
+
+          version
+          (fingerprint staging)]
+      (if (and (.isDirectory target-file) (= version (fingerprint target-file)))
+        (paths/delete-tree! staging)
+        (do
+          (paths/delete-tree! target-file)
+          (Files/move (.toPath staging) (.toPath target-file) (make-array java.nio.file.CopyOption 0))))
+      version)))
 
 (defn folder
   "The directory relative inside root, which must hold it."

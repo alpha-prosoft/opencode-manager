@@ -212,7 +212,10 @@
                                        true)
                                    false))
    #'sessions/session-base-url (fn [_ session-id] (str "http://session-" session-id ":4096"))
-   #'sessions/entry-url (fn [_ session] (str "https://" (:id session) ".localhost"))
+   #'sessions/entry-url (fn [_ session & _] (str "https://" (:id session) ".localhost"))
+   #'sessions/ensure-started! (fn [_ session-id]
+                                (swap! store update session-id
+                                       #(-> % (dissoc :stopped :error) (update :starts (fnil inc 0)))))
    #'sessions/workspace-dir (fn [_ session-id] (str "target/test-data/workspaces/" session-id))})
 
 (defmacro with-fakes

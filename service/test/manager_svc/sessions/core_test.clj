@@ -169,6 +169,55 @@
          (= :delete
             (:pending (record ctx))))))))
 
+(deftest a-spaces-session-comes-back
+  (mock/with-mock-dal
+    (let [system
+          (fixtures/system)
+
+          ctx
+          (fixtures/ctx system)
+
+          create!
+          (fn [labels]
+            (refusal #(fixtures/create-session! system ctx {:id session-id :owner "platform" :visibility :team
+                                                            :labels labels})))
+
+          delete!
+          (fn []
+            (fixtures/command! (fixtures/as ctx "alice") {:cmd-id :delete-session :id session-id})
+            (lifecycle/reconcile! system))]
+      (fixtures/with-domains ctx
+        (testing "created anew under its one id after it was deleted, without anything of the old one"
+          (create! {:space "reviews" :old "yes"})
+          (is
+           (= "Session already exists"
+              (:message (create! {:space "reviews"}))))
+          (delete!)
+          (create! {:space "reviews"})
+          (is
+           (= [{:space "reviews"} nil]
+              ((juxt :labels :deleted-at) (record ctx)))))
+        (testing "started when it doesn't run, left alone while it does"
+          (lifecycle/reconcile! system)
+          (fixtures/set-status! system session-id :running)
+          (sessions/ensure-started! system session-id)
+          (is
+           (nil? (:pending (record ctx))))
+          (is
+           (false? (sessions/replace-sandbox! system session-id fixtures/sandbox)))
+          (fixtures/set-status! system session-id :error)
+          (is
+           (true? (sessions/replace-sandbox! system session-id fixtures/sandbox)))
+          (sessions/ensure-started! system session-id)
+          (is
+           (= :start
+              (:pending (record ctx)))))
+        (testing "any other session stays deleted"
+          (delete!)
+          (is
+           (= "Session already exists"
+              (:message (create! {:workflow "fix"})))))))))
+
 (deftest a-session-being-deleted-is-not-started-again
   (mock/with-mock-dal
     (let [system

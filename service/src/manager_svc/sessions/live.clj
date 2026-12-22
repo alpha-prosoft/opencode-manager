@@ -229,8 +229,14 @@
         (or (time/seconds-since (last-activity system session)) Long/MAX_VALUE)]
     (and (>= idle grace)
          (try
-           (zero? (opencode/busy-count (backend/service-url (backend-of system) id)
-                                       (links/secret-key settings id)))
+           (let [server
+                 (backend/service-url (backend-of system) id)
+
+                 password
+                 (links/secret-key settings id)]
+             (if (get-in session [:labels :space])
+               (not (opencode/busy-anywhere? server password))
+               (zero? (opencode/busy-count server password))))
            (catch Exception e
              (log/warn "Could not read busy state of session" id (ex-message e))
              false)))))

@@ -1,6 +1,7 @@
 (ns manager-svc.sessions.access-test
   (:require [clojure.test :refer [deftest is testing]]
             [manager-svc.credentials.api :as credentials]
+            [manager-svc.platform.api :as platform]
             [manager-svc.sessions.access :as access]
             [manager-svc.sessions.fixtures :as fixtures]))
 
@@ -175,8 +176,16 @@
           space
           (assoc session :sub "platform" :visibility :team :labels {:space "reviews" :space-teams "beta"})
 
+          declared-as
+          (fn [declaration f people]
+            (with-redefs [platform/declared-space (fn [_ _ _ _ _] declaration)]
+              (by-person f people)))
+
+          beta
+          {:visibility :team :teams ["beta"]}
+
           every-team
-          (assoc-in space [:labels :space-teams] "*")
+          {:visibility :team :teams "*"}
 
           team-space
           (assoc space :labels {:space "reviews"})
@@ -186,18 +195,28 @@
       (testing "members of the host team and of the teams it is opened to, nobody else"
         (is
          (= {"carol" true "dave" true "mallory" false "gina" false}
-            (by-person #(access/can-view? system space %) who)))
+            (declared-as beta #(access/can-view? system space %) who)))
         (is
          (= {"carol" nil "dave" nil "mallory" :team-only "gina" :hidden}
-            (by-person #(access/open-blocked system space %) who))))
+            (declared-as beta #(access/open-blocked system space %) who))))
+      (testing "the declaration counts, not what the session was created with"
+        (is
+         (= {"carol" true "dave" false}
+            (declared-as {:visibility :team :teams []} #(access/can-view? system space %) ["carol" "dave"])))
+        (is
+         (= {"carol" true "dave" false}
+            (declared-as nil #(access/can-view? system (assoc space :visibility :tenant) %) ["carol" "dave"])))
+        (is
+         (= {"mallory" true}
+            (declared-as (assoc beta :visibility :tenant) #(access/can-view? system space %) ["mallory"]))))
       (testing "opened to every team, anyone with a team"
         (is
          (= {"carol" true "dave" true "mallory" false "gina" false}
-            (by-person #(access/can-view? system every-team %) who))))
+            (declared-as every-team #(access/can-view? system space %) who))))
       (testing "a team's own space stays the team's"
         (is
          (= {"carol" true "dave" false}
-            (by-person #(access/can-view? system team-space %) ["carol" "dave"])))
+            (declared-as {:visibility :team} #(access/can-view? system team-space %) ["carol" "dave"])))
         (is
-         (= :team-only
-            (access/open-blocked system (assoc team-space :visibility :tenant) (fixtures/person "dave"))))))))
+         (= {"dave" :team-only}
+            (declared-as {:visibility :tenant} #(access/open-blocked system team-space %) ["dave"])))))))

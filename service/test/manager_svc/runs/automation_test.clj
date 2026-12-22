@@ -179,7 +179,7 @@
       (is
        (= 409
           (first (continue)))))
-    (swap! runs update (parse-uuid (:run-id first-run)) assoc :status :completed)
+    (swap! runs update (parse-uuid (:run-id first-run)) assoc :status :completed :notified true)
     (let [[status second-run]
           (continue)
 
@@ -192,7 +192,7 @@
        (= {:type "api" :client "poller" :continues (:run-id first-run) :root (:run-id first-run)}
           (:trigger recorded)))
       (testing "the chain keeps its first run as root"
-        (swap! runs update (parse-uuid (:run-id second-run)) assoc :status :completed)
+        (swap! runs update (parse-uuid (:run-id second-run)) assoc :status :completed :notified true)
         (let [[_ third-run]
               (continue :run (:run-id second-run))]
           (is
@@ -204,3 +204,15 @@
           [(first (continue :token "ci-secret"))
            (first (continue :run (str (random-uuid))))
            (first (continue :path "/api/v1/acme/teams/devops/workflows/other/runs"))])))))
+
+(deftest a-failed-run-says-why
+  (let [runs
+        (atom {})
+
+        [_ started]
+        (answer runs (request :post start-path "poller-secret" :body "{}"))]
+    (swap! runs update (parse-uuid (:run-id started)) assoc :status :failed :error "No result: rate limit")
+    (is
+     (= ["failed" "No result: rate limit"]
+        ((juxt :status :error) (second (answer runs (request :get (str "/api/v1/acme/runs/" (:run-id started))
+                                                             "poller-secret"))))))))

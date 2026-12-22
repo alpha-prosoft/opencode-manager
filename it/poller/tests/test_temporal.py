@@ -6,6 +6,8 @@ import unittest
 import uuid
 
 from temporalio import activity
+from temporalio.client import WorkflowFailureError
+from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
@@ -22,6 +24,7 @@ class Temporal(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.environment = await WorkflowEnvironment.start_local()
         self.started = []
+        self.refuse = False
         self.open = [{"pull_request": {"id": 12}, "key": f"acme/infrastructure#12-{uuid.uuid4()}"}]
 
         @activity.defn(name="list_pull_requests")
@@ -30,6 +33,8 @@ class Temporal(unittest.IsolatedAsyncioTestCase):
 
         @activity.defn(name="start_run")
         async def start_run(manager: dict, team: str, workflow: str, inputs: dict, key: str) -> dict:
+            if self.refuse:
+                raise ApplicationError("The manager answered 401", non_retryable=True)
             self.started.append((team, workflow, inputs, key))
             return {"run-id": "run-1", "status": "queued"}
 
@@ -86,6 +91,21 @@ class Temporal(unittest.IsolatedAsyncioTestCase):
                 break
             await asyncio.sleep(0.5)
         self.assertEqual(["admin", "nightly"], await scheduled())
+
+
+    async def test_a_schedules_run_has_a_key_and_a_refused_review_is_taken_up_again(self):
+        async with self.worker:
+            client = self.environment.client
+            await client.execute_workflow(FollowRun.run, args=[MANAGER, "ops", "sweep", {}, ""],
+                                          id=f"timer-{uuid.uuid4()}", task_queue=self.queue)
+            self.assertTrue(self.started[0][3].startswith("timer/"))
+            key = self.open[0]["key"]
+            self.refuse = True
+            await self.poll()
+            with self.assertRaises(WorkflowFailureError):
+                await client.get_workflow_handle(review_workflow_id(key)).result()
+            self.refuse = False
+            self.assertEqual([key], await self.poll())
 
 
 if __name__ == "__main__":

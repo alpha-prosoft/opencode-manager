@@ -197,7 +197,9 @@ What this decides, and it is the tenant admin's decision:
 
 - Every run in the space works on the one server of `team`, with that team's harness and with that team's and the tenant's credential values, whichever team's workflow started it. Open a space only to teams that may work with those values.
 - Members of the space's teams may open it and work in it, and see every conversation in it.
-- Each team's workflows keep their own agent and prompt; on the server an agent is called `<team>-<agent>`. A workflow's own `harness` is not used in such a space.
+- Taking a team out of `teams` takes its members' access at once, also to a running server.
+- Moving a space to another `team` needs its session deleted first; until then its runs fail and say so.
+- Each team's workflows keep their own agent and prompt; on the server an agent is called `<team>-<agent>`, with the workflow's id behind it when the workflow adds an `instructions_file`. A workflow's own `harness` is not used in such a space.
 - It counts as one running session of `team`.
 - A team's own space with the same id wins for that team's workflows.
 

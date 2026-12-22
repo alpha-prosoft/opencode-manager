@@ -74,7 +74,8 @@
         (json-of base-url password :get "/session/status" :timeout 10)))
 
 (defn busy-count
-  "Conversations of the server that are not idle; throws when unreachable."
+  "Conversations of the server (or of the access's directory) that are not
+   idle; throws when unreachable."
   [base-url password]
   (count (remove #(= "idle" (:type %)) (vals (session-statuses base-url password)))))
 
@@ -86,6 +87,16 @@
   "[{:id :title :directory ...}] of the server, or of the access's directory."
   [base-url password]
   (json-of base-url password :get "/session" :timeout 10))
+
+(defn busy-anywhere?
+  "True when a conversation in any directory of a shared server works:
+   OpenCode tells the status only per directory. Asks the directories last
+   used first; throws when unreachable."
+  [base-url password]
+  (boolean
+   (some #(pos? (busy-count {:url base-url :directory %} password))
+         (distinct (keep :directory (sort-by #(- (or (get-in % [:time :updated]) 0))
+                                             (conversations base-url password)))))))
 
 (defn messages
   [base-url password conversation]
@@ -126,10 +137,12 @@
         (reverse (messages base-url password conversation))))
 
 (defn events
-  "The /event stream response: {:status :body InputStream}."
-  [base-url password]
+  "The event stream response: {:status :body InputStream}. path is /event,
+   or for a shared server /global/event, which carries the events of every
+   directory, each as the :payload of its message."
+  [base-url password path]
   (http/request! {:method :get
-                  :url (url base-url "/event")
+                  :url (url base-url path)
                   :headers {"Authorization" (basic-auth password)
                             "Accept" "text/event-stream"}
                   :timeout-seconds 30

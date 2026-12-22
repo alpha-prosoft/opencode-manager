@@ -116,12 +116,17 @@
       fallback)))
 
 (defn- viewable-session
-  [system caller session-id]
+  "The run's session as the caller sees it; on a shared server its link
+   enters the run's own conversation and folder."
+  [system caller {:keys [session-id conversation] :as found}]
   (when session-id
     (guarded "session" nil
              #(let [session (sessions/get-session system session-id)]
                 (when (and session (sessions/can-view? system session caller))
-                  (sessions/describe-session system session caller))))))
+                  (cond-> (sessions/describe-session system session caller)
+                    (get-in session [:labels :space])
+                    (assoc :open-url (sessions/entry-path session {:run (model/root-run-id found)
+                                                                   :conversation conversation}))))))))
 
 (defn get-run
   [ctx {:keys [run-id]}]
@@ -138,7 +143,7 @@
         (definitions/workflow system (:tenant found) (:team-id found) (:workflow-id found))]
     (assoc (model/detail found
                          (:name workflow)
-                         (viewable-session system caller (:session-id found))
+                         (viewable-session system caller found)
                          (guarded "usage" observability/empty-usage
                                   #(or (observability/usage-for-run system (:id found)) observability/empty-usage)))
            :project (or (:project found) (:project workflow)))))
@@ -245,7 +250,7 @@
         credential
         (when credentials
           (:value (credentials/resolve-credential system {:tenant tenant :team-id team-id :user (:id caller)} credentials)))]
-    (if (and provider repository (:secret credential))
+    (if (and provider repository (not (platform/several-repositories? source)) (:secret credential))
       (let [items
             (try
               ((:open-pull-requests (scm/provider system source credential)) repository)

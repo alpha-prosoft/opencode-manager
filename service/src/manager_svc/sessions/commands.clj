@@ -65,9 +65,13 @@
     (subs value 0 (min name-max (count value)))))
 
 (defn create-session
+  "A session is created once; only a space's, whose id is always the same,
+   may be created again after it was deleted."
   [ctx {:keys [attrs]}]
-  (when (current ctx)
-    (errors/invalid! "Session already exists"))
+  (when-let [existing
+             (current ctx)]
+    (when-not (and (:deleted-at existing) (get-in attrs [:labels :space]))
+      (errors/invalid! "Session already exists")))
   (let [now
         (time/now)
 
@@ -96,6 +100,8 @@
   (managed! ctx (current ctx))
   (let [changes
         (into {} (remove (comp nil? val)) (select-keys attrs [:name :description :visibility]))]
+    (when (and (:visibility changes) (get-in (current ctx) [:labels :space]))
+      (errors/invalid! "Who sees a space is set where it is declared (team.json or tenant.json)"))
     (when (and (contains? changes :name) (not (<= 1 (count (:name changes)) name-max)))
       (errors/invalid! "Name must be 1 to 100 characters"))
     (when (seq changes)

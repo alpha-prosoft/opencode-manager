@@ -345,6 +345,29 @@
              (= []
                 (lifecycle/reap! system)))))))))
 
+(deftest an-idle-space-is-kept-while-any-of-its-folders-works
+  (let [asked
+        (atom [])
+
+        statuses
+        {"/session/workspace/runs/b" {"conv-b" {:type "busy"}}}
+
+        listed
+        [{:id "conv-a" :directory "/session/workspace/runs/a" :time {:updated 2}}
+         {:id "conv-b" :directory "/session/workspace/runs/b" :time {:updated 1}}]]
+    (with-redefs [opencode/conversations (fn [_ _] listed)
+                  opencode/session-statuses (fn [{:keys [directory]} _]
+                                              (swap! asked conj directory)
+                                              (get statuses directory {}))]
+      (is
+       (true? (opencode/busy-anywhere? "http://space:4096" "pw")))
+      (is
+       (= ["/session/workspace/runs/a" "/session/workspace/runs/b"]
+          @asked))
+      (with-redefs [opencode/conversations (fn [_ _] (take 1 listed))]
+        (is
+         (false? (opencode/busy-anywhere? "http://space:4096" "pw")))))))
+
 (deftest facade
   (mock/with-mock-dal
     (let [system

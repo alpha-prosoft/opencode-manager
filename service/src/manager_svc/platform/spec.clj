@@ -748,6 +748,21 @@
         (update :credentials #(vec (concat % (own (:credentials config)))))
         (update :mcp-servers #(vec (concat % (own (or (:own-mcp-servers config) (own-mcp-servers config)))))))))
 
+(defn- secret-names
+  "Every secret tenant.json names outside its credentials: a team declaring
+   one of them would take its value from whoever uses it."
+  [tenant]
+  (set (map name
+            (concat (keys (:secret-hosts tenant))
+                    (map :secret (:llm-connections tenant))
+                    (map :secret (:api-clients tenant))
+                    (for [team (:teams tenant)
+                          secret (concat (:secrets team)
+                                         [(get-in team [:repository :credentials])
+                                          (get-in team [:notifications :webhook])])
+                          :when secret]
+                      secret)))))
+
 (defn- own-definition-errors
   "What is wrong with the credentials and MCP servers a team declares for
    itself: an id the tenant has, a scope only the tenant decides, a tenant
@@ -758,12 +773,17 @@
         (with-team-definitions tenant team-id config)
 
         tenant-ids
-        (set (concat (map :id (:credentials tenant)) (map :id (:mcp-servers tenant))))]
+        (set (concat (map :id (:credentials tenant)) (map :id (:mcp-servers tenant))))
+
+        taken-names
+        (secret-names tenant)]
     (concat
      (for [[label entries] [["credential" (:credentials config)] ["MCP server" (own-mcp-servers config)]]
            {:keys [id teams]} entries
            error [(when (contains? tenant-ids id)
                     (str label " " id " is already declared by the tenant; use that one or choose another id"))
+                  (when (and (not (contains? tenant-ids id)) (contains? taken-names id))
+                    (str label " " id " is the name of a secret the tenant uses; choose another id"))
                   (when (not= "*" teams)
                     (str label " " id ": leave out teams; what a team declares is the team's alone"))]
            :when error]

@@ -103,3 +103,12 @@
   (is
    (= "api.github.com"
       (spec/scm-api-host {:provider :github}))))
+
+(deftest naming-the-providers-project-leaves-an-implementation-valid
+  (let [team
+        {:id "team" :projects [{:id "shop" :scm {:provider :bitbucket :repository "acme/shop" :project "SHOP"
+                                                 :credentials "BITBUCKET_TOKEN"}}]}]
+    (is
+     (= {:provider "bitbucket" :repository "acme/shop"}
+        (get-in (projects/apply-project team {:project "shop" :activity "implement" :options {}})
+                [:workflow :options :pull_request])))))

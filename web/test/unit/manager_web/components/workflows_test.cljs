@@ -132,3 +132,11 @@
      (re-find #"^Starts a run: .*reports a result" (workflows/dialog-intro {:workflow review :activity {:interactive false}})))
     (is
      (re-find #"belongs to the team" (workflows/dialog-intro {:team-session? true :workflow workspace})))))
+
+(deftest a-workflow-in-a-space-leaves-no-choice-of-who-sees-it
+  (let [dialog
+        (workflows/opened {:team-id "demo" :workflow {:id "workbench" :spec {:activity "session" :space "workbench"}}} 1)]
+    (is
+     (nil? (:visibility dialog)))
+    (is
+     (not (contains? (get-in (workflows/submit-spec dialog (random-uuid)) [:command :attrs]) :visibility)))))

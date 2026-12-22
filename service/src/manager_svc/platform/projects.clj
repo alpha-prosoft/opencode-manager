@@ -111,7 +111,7 @@
                  (assoc options :scm source))
       "implement" (-> options
                       (default-option :repository repository)
-                      (default-option :pull-request (dissoc source :credentials))
+                      (default-option :pull-request (dissoc source :credentials :project))
                       (with-ci project))
       (default-option options :repository repository))))
 

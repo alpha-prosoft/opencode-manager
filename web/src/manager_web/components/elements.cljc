@@ -99,6 +99,7 @@
 (def run-dialog-error [:run-dialog :error])
 (def run-dialog-pull-requests-error [:run-dialog :pull-requests-error])
 (def run-dialog-visibility [:run-dialog :visibility])
+(def run-dialog-space [:run-dialog :space])
 (def run-dialog-context [:run-dialog :context])
 (def run-dialog-team [:run-dialog :team])
 (def run-dialog-runs-as [:run-dialog :runs-as])

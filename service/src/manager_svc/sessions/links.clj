@@ -76,12 +76,23 @@
   (str (config/public-url settings (:domain settings)) path))
 
 (defn entry-path
-  [{:keys [id sub]}]
-  (str "/sessions/" (URLEncoder/encode (str sub) StandardCharsets/UTF_8) "/" id))
+  "Where a person enters the session. {:conversation :run} name the
+   conversation to open and, in a space, the run whose folder it is in."
+  ([session]
+   (entry-path session nil))
+  ([{:keys [id sub]} {:keys [conversation run]}]
+   (let [query
+         (string/join "&" (cond-> []
+                            conversation (conj (str "conversation=" conversation))
+                            run (conj (str "run=" run))))]
+     (str "/sessions/" (URLEncoder/encode (str sub) StandardCharsets/UTF_8) "/" id
+          (when (seq query) (str "?" query))))))
 
 (defn entry-url
-  [settings session]
-  (manager-url settings (entry-path session)))
+  ([settings session]
+   (entry-url settings session nil))
+  ([settings session target]
+   (manager-url settings (entry-path session target))))
 
 (defn page-path
   "The session's page in the UI, under its tenant."
@@ -92,12 +103,20 @@
   [settings session]
   (manager-url settings (page-path session)))
 
+(defn run-directory
+  "The folder of a run on a space's server."
+  [run-id]
+  (str workspace-dir "/runs/" run-id))
+
 (defn open-path
   ([session]
    (open-path session nil))
   ([session conversation]
-   (opencode/web-path workspace-dir (or conversation
-                                        (get-in session [:labels conversation-label])))))
+   (open-path session conversation nil))
+  ([session conversation directory]
+   (opencode/web-path (or directory workspace-dir)
+                      (or conversation
+                          (get-in session [:labels conversation-label])))))
 
 (defn session-id-from-host
   [settings host]

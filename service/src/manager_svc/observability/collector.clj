@@ -1,7 +1,9 @@
 (ns manager-svc.observability.collector
   "Pulls OpenCode events from running sessions into their audit trails. A
    reconcile job starts one follower thread per running session and stops
-   followers of sessions that stopped. A follower subscribes to /event,
+   followers of sessions that stopped. A follower subscribes to /event (the
+   server of a space, whose conversations live in a directory each, to
+   /global/event, since OpenCode scopes /event to one directory),
    snapshots existing conversations, and appends every classified event
    whose key its trail does not hold yet; the keys already recorded are read
    from the trail once, when the follower starts, and kept over reconnects
@@ -88,6 +90,16 @@
     (when (seq entries)
       (append! settings session-id seen entries))))
 
+(defn unwrapped
+  "The event of a message of the stream: the message itself, or on the
+   global stream its payload. The global stream repeats events in a sync
+   form of its own, which is left out."
+  [shared? message]
+  (let [event
+        (if shared? (get message "payload") message)]
+    (when-not (= "sync" (get event "type"))
+      event)))
+
 (defn- follow-once!
   [{:keys [settings] :as system} session-id seen follower]
   (let [session
@@ -99,8 +111,11 @@
         base-url
         (sessions/session-base-url system session-id)
 
+        shared?
+        (some? (get-in session [:labels :space]))
+
         {:keys [status body]}
-        (opencode/events base-url password)]
+        (opencode/events base-url password (if shared? "/global/event" "/event"))]
     (with-open [in ^InputStream body
                 reader (BufferedReader. (InputStreamReader. in StandardCharsets/UTF_8))]
       (when (>= status 400)
@@ -110,7 +125,7 @@
       (loop []
         (when-let [line (.readLine reader)]
           (when (string/starts-with? line "data: ")
-            (when-let [event (json/read-str (subs line 6))]
+            (when-let [event (unwrapped shared? (json/read-str (subs line 6)))]
               (record! settings session-id seen [event])))
           (recur))))))
 

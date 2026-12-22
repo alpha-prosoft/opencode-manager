@@ -30,7 +30,9 @@
 
 (defn- created
   [aggregate {:keys [attrs]}]
-  (merge aggregate (into {} (remove (comp nil? val)) attrs) {:kind :session}))
+  (merge (if (:deleted-at aggregate) (select-keys aggregate [:id :version]) aggregate)
+         (into {} (remove (comp nil? val)) attrs)
+         {:kind :session}))
 
 (defn- updated
   [aggregate {:keys [attrs]}]

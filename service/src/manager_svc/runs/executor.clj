@@ -97,18 +97,16 @@
     (session-id-for (:id run))))
 
 (defn space-agent-id
-  "What a workflow's agent is called on a shared server: its id, or with
-   its team in front where several teams' agents meet."
-  [space team-id agent-id]
-  (if (= :tenant (:level space))
-    (str team-id "-" agent-id)
-    agent-id))
+  "What a workflow's agent is called on a shared server: the agent's id,
+   with its team in front where several teams' agents meet, and with the
+   workflow behind when the workflow adds instructions of its own."
+  [space team-id workflow]
+  (cond->> (:agent workflow)
+    (get-in workflow [:options :instructions-file]) (#(str % "-" (:id workflow)))
+    (= :tenant (:level space)) (str team-id "-")))
 
-(defn root-run-id
-  "The first run of the chain a run continues (a pull request's reviews,
-   one per push), or the run's own id."
-  [run]
-  (or (get-in run [:trigger :root]) (str (:id run))))
+(def root-run-id
+  model/root-run-id)
 
 (defn run-directory
   "A run's folder in a shared session's workspace, below root: its own, or
@@ -119,6 +117,13 @@
 (defn in-space?
   [session]
   (some? (get-in session [:labels space-label])))
+
+(defn- entry-of
+  "Where a run's link enters its session: its own conversation and folder on
+   a shared server."
+  [run session]
+  (when (in-space? session)
+    {:run (root-run-id run) :conversation (:conversation run)}))
 
 (defn permanent
   [message]
@@ -175,7 +180,7 @@
      :workspace (if (:space workflow)
                   (run-directory workspace run)
                   (str workspace))
-     :session-url (if session (str (sessions/entry-url system session)) "")
+     :session-url (if session (str (sessions/entry-url system session (entry-of run session))) "")
      :author (author (:settings system) run)
      :record! (fn [cmd-id attrs] (record! system run cmd-id attrs))}))
 
@@ -237,7 +242,7 @@
         (for [{:keys [team-id workflow]} (definitions/space-workflows system tenant space)
               :let [agent (definitions/agent-spec system tenant team-id (:agent workflow))]
               :when agent]
-          [(space-agent-id space team-id (:agent workflow))
+          [(space-agent-id space team-id workflow)
            {:agent agent
             :prompt (agent-prompt system tenant team-id agent (:options workflow))}])))
 
@@ -313,19 +318,41 @@
   (.computeIfAbsent ^ConcurrentHashMap space-locks session-id (reify Function (apply [_ _] (Object.)))))
 
 (defn- ensure-space-session!
-  "The space's session: created by the first run that needs it, given its
-   current configuration when it is stopped and that changed. One run at a
-   time decides, so two runs reaching a new space together never both
-   create it: creating writes the sandbox's files, and writing them again
-   under a server that is starting takes them away from it."
+  "The space's session, on its way up: created by the first run that needs
+   it, given its current configuration when it doesn't run and that
+   changed, and started again when it stopped, failed to start or died.
+   One run at a time decides, so two runs reaching a new space together
+   never both create it: creating writes the sandbox's files, and writing
+   them again under a server that is starting takes them away from it."
   [system run space harness session-id]
   (locking (space-lock session-id)
     (if-let [existing
              (sessions/get-session system session-id)]
-      (refresh-space-session! system (:tenant run) space harness existing)
+      (do
+        (when-not (= (:team space) (:team-id existing))
+          (throw (permanent (str "Space " (:id space) " moved from team " (:team-id existing) " to " (:team space)
+                                 ": delete its session so the next run creates it there"))))
+        (refresh-space-session! system (:tenant run) space harness existing)
+        (sessions/ensure-started! system session-id))
       (do
         (check-session-limit! system (:tenant run) (:team space))
         (create-space-session! system run space harness session-id)))))
+
+(defn- earlier?
+  [a b]
+  (neg? (compare [(str (:created-at a)) (str (:id a))]
+                 [(str (:created-at b)) (str (:id b))])))
+
+(defn- waits-for-its-chain?
+  "True while an earlier run of the same chain still works: they share one
+   folder and one conversation, so they take turns."
+  [system run]
+  (boolean
+   (when (get-in run [:trigger :continues])
+     (some #(and (not= (:id run) (:id %))
+                 (= (root-run-id run) (root-run-id %))
+                 (earlier? % run))
+           (client/query (:settings system) {:query-id :list-pending-runs})))))
 
 (defn- prepare-in-space!
   "Puts the run's files into its own folder of the space's session, which
@@ -338,57 +365,29 @@
         harness
         (or (definitions/harness-spec system (:tenant run) (:team space) (:harness space))
             (throw (permanent (str "Harness " (:harness space) " of space " (:id space) " is missing or invalid"))))]
-    (ensure-space-session! system run space harness session-id)
-    (handlers/prepare! (run-context system run workflow))
-    (sessions/hand-over! system session-id)
-    (record! system run :record-run-session {:session-id session-id
-                                             :interactive (boolean (:interactive activity))
-                                             :models (vec (get-in harness [:llm :models]))})
-    :progress))
+    (if (waits-for-its-chain? system run)
+      :wait
+      (do
+        (ensure-space-session! system run space harness session-id)
+        (handlers/prepare! (run-context system run workflow))
+        (sessions/hand-over! system session-id)
+        (record! system run :record-run-session {:session-id session-id
+                                                 :interactive (boolean (:interactive activity))
+                                                 :models (vec (get-in harness [:llm :models]))})
+        :progress))))
 
-(defn- prepare!
-  [system run]
-  (when (= :queued (:status run))
-    (record! system run :mark-run-preparing nil))
-  (let [workflow
-        (workflow! system run)
-
-        tenant
-        (:tenant run)
-
-        team-id
-        (:team-id run)
-
-        agent
-        (definitions/agent-spec system tenant team-id (:agent workflow))
+(defn- prepare-own-session!
+  "Prepares and creates the run's own session; a repeated pass finds it."
+  [system run workflow agent activity]
+  (let [{:keys [tenant team-id]}
+        run
 
         harness
         (definitions/harness-spec system tenant team-id (:harness workflow))
 
-        _
-        (when-not (and agent harness)
-          (throw (permanent "The workflow's agent or harness is missing or invalid")))
-
-        activity
-        (platform/activity system (:activity run))
-
-        space
-        (definitions/space system tenant team-id (:space workflow))
-
-        _
-        (when (and (:space workflow) (nil? space))
-          (throw (permanent (str "Space " (:space workflow) " is neither the team's nor one the tenant opens to it"))))
-
         session-id
-        (session-id-for (:id run))
-
-        existing
-        (when-not space
-          (sessions/get-session system session-id))]
-   (if space
-    (prepare-in-space! system run workflow space activity)
-    (do
-    (when-not existing
+        (session-id-for (:id run))]
+    (when-not (sessions/get-session system session-id)
       (check-session-limit! system tenant team-id)
       (let [ctx
             (run-context system run workflow)
@@ -426,7 +425,37 @@
                                              :interactive (boolean (:interactive activity))
                                              :models (vec (get-in harness [:llm :models]))})
     (release-if-finished! system (:id run) session-id)
-    :progress))))
+    :progress))
+
+(defn- prepare!
+  [system run]
+  (when (= :queued (:status run))
+    (record! system run :mark-run-preparing nil))
+  (let [workflow
+        (workflow! system run)
+
+        {:keys [tenant team-id]}
+        run
+
+        agent
+        (definitions/agent-spec system tenant team-id (:agent workflow))
+
+        activity
+        (platform/activity system (:activity run))
+
+        space
+        (definitions/space system tenant team-id (:space workflow))]
+    (when-not (and agent (definitions/harness-spec system tenant team-id (:harness workflow)))
+      (throw (permanent "The workflow's agent or harness is missing or invalid")))
+    (cond
+      space
+      (prepare-in-space! system run workflow space activity)
+
+      (:space workflow)
+      (throw (permanent (str "Space " (:space workflow) " is neither the team's nor one the tenant opens to it")))
+
+      :else
+      (prepare-own-session! system run workflow agent activity))))
 
 (defn- opencode-access
   "[base-url password] of the run's OpenCode server; in a space the base
@@ -495,11 +524,20 @@
       (:conversation earlier))))
 
 (defn- space-conversation!
+  "The run's conversation in its folder: the one it continues while the
+   server still has it (a space whose session was deleted starts anew), the
+   one an earlier pass created, or a new one."
   [system run workflow base-url password]
   (let [title
-        (space-conversation-title workflow run)]
-    (or (continued-conversation system run)
-        (some #(when (= title (:title %)) (:id %)) (opencode/conversations base-url password))
+        (space-conversation-title workflow run)
+
+        continued
+        (continued-conversation system run)
+
+        existing
+        (opencode/conversations base-url password)]
+    (or (some #(when (= continued (:id %)) continued) existing)
+        (some #(when (= title (:title %)) (:id %)) existing)
         (opencode/create-session! base-url password title))))
 
 (defn prompted?
@@ -533,6 +571,20 @@
     (str text "\n\n" (format space-note (:id run) result-tool (:id run)))
     (str text "\n\n(Run " (:id run) ")")))
 
+(defn- prompt!
+  "Sends text to the run's conversation. On a shared server it goes to the
+   workflow's own agent and names the run."
+  [system run workflow {:keys [base-url password conversation model text]}]
+  (let [model-ref
+        (str sandbox/provider-id "/" model)]
+    (if (:space workflow)
+      (opencode/prompt-async! base-url password conversation model-ref
+                              (prompt-in-space text run (:result-tool (platform/activity system (:activity run))))
+                              (space-agent-id (definitions/space system (:tenant run) (:team-id run) (:space workflow))
+                                              (:team-id run)
+                                              workflow))
+      (opencode/prompt-async! base-url password conversation model-ref text))))
+
 (defn- start-conversation!
   [system run now]
   (if-not (sessions/ready? system (:session-id run))
@@ -551,17 +603,13 @@
               (opencode-access system run)
 
               conversation
-              (conversation! system run workflow base-url password)]
-          (if (:space workflow)
-            (when-not (prompted? (opencode/messages base-url password conversation) run)
-              (opencode/prompt-async! base-url password conversation (str sandbox/provider-id "/" model)
-                                      (prompt-in-space text run (:result-tool (platform/activity system (:activity run))))
-                                      (space-agent-id (definitions/space system (:tenant run) (:team-id run)
-                                                                         (:space workflow))
-                                                      (:team-id run)
-                                                      (:agent workflow))))
-            (when (empty? (opencode/messages base-url password conversation))
-              (opencode/prompt-async! base-url password conversation (str sandbox/provider-id "/" model) text)))
+              (conversation! system run workflow base-url password)
+
+              messages
+              (opencode/messages base-url password conversation)]
+          (when-not (if (:space workflow) (prompted? messages run) (seq messages))
+            (prompt! system run workflow {:base-url base-url :password password :conversation conversation
+                                          :model model :text text}))
           (record! system run :record-run-conversation {:conversation conversation :model model})
           (when (:interactive run)
             (record! system run :complete-run nil))))
@@ -649,9 +697,9 @@
 
         tool
         (:result-tool (platform/activity system (:activity run)))]
-    (opencode/prompt-async! base-url password (:conversation run)
-                            (str sandbox/provider-id "/" (:model run))
-                            (format nudge-text tool))
+    (prompt! system run (workflow! system run) {:base-url base-url :password password
+                                                :conversation (:conversation run) :model (:model run)
+                                                :text (format nudge-text tool)})
     (record! system run :record-run-nudge nil)
     :progress))
 
@@ -691,6 +739,8 @@
         (record! system run :fail-run {:message (no-result (:unavailable run))})))))
 
 (defn- release-session!
+  "Stops what a finished run leaves working: its sandbox, or on a shared
+   server only its own conversation."
   [system run session-id]
   (let [session
         (sessions/get-session system session-id)
@@ -705,6 +755,8 @@
                (not (:interactive run))))]
     (when stop?
       (sessions/stop-session! system session-id))
+    (when (and session (in-space? session) (:conversation run) (contains? #{:cancelled :failed} (:status run)))
+      (abort-quietly! system run))
     (record! system run :record-run-session-released nil)))
 
 (defn- start-follow-up!

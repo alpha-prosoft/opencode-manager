@@ -185,6 +185,13 @@ as a question.
   [ctx]
   (if (branch-review? ctx) "branch.diff" "pr.diff"))
 
+(defn- earlier-review?
+  "True for a run that continues a review whose result is still in its
+   folder: a space created anew has nothing to go on from."
+  [ctx]
+  (boolean (and (:continues ctx)
+                (.isFile (io/file (:workspace ctx) context-dir "review.json")))))
+
 (defn- prepare-pull-request-review!
   [{:keys [inputs] :as ctx}]
   (let [[source provider]
@@ -263,7 +270,7 @@ as a question.
          review-instructions)
     (let [repository
           (or (:repository inputs) (get-in options [:scm :repository]))]
-      (if (:continues ctx)
+      (if (earlier-review? ctx)
         (str "Pull request #" (:pull-request inputs) " of " repository " has new commits. Continue your review of it "
              "in this conversation.\n\n"
              "- The PR source branch is checked out anew in `" repo-dir "/`.\n"

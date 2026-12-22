@@ -158,7 +158,7 @@ In the evaluation stack (`it/compose.yml`) the poller runs as acme's API client 
 
 With an `Idempotency-Key` the run's id is derived from the tenant, the client and the key. A key that already started a run is answered with that run, and nothing new starts. Retries, restarts and overlapping polls therefore never start a second session for the same work.
 
-The poller's key is `<repository>#<pull request>`, so each pull request is reviewed once. With `"review": "every-commit"` the key is `<repository>#<pull request>@<commit>`, so each new commit is reviewed once. A new patch set of a Gerrit change counts as a new commit.
+The poller's key is `<entry id>:<repository>#<pull request>`, so each pull request is reviewed once. With `"review": "every-commit"` the key is `<repository>#<pull request>@<commit>`, so each new commit is reviewed once. A new patch set of a Gerrit change counts as a new commit.
 
 ### Where to watch
 

@@ -382,3 +382,10 @@
     (is
      (= [#{"k1"} #{"k1" "k2"} #{"k1" "k2" "k3"}]
         @attempts))))
+
+(deftest a-shared-servers-events-are-unwrapped
+  (is
+   (= [{"type" "message.updated"} nil {"type" "message.updated"}]
+      [(collector/unwrapped true {"directory" "/w/a" "payload" {"type" "message.updated"}})
+       (collector/unwrapped true {"directory" "/w/a" "payload" {"type" "sync"}})
+       (collector/unwrapped false {"type" "message.updated"})])))

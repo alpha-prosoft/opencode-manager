@@ -91,8 +91,9 @@ def due(repository: Repository, pull_requests: list[dict], not_before: str) -> l
 
 
 def idempotency_key(repository: Repository, pull_request: dict) -> str:
-    """What one review is for: the pull request, or with review every-commit, its current commit."""
-    key = f"{repository.repository}#{pull_request['id']}"
+    """What one review is for: the entry that watches the repository (two may, for two workflows) and the pull
+    request, or with review every-commit, its current commit."""
+    key = f"{repository.id}:{repository.repository}#{pull_request['id']}"
     if repository.review == "every-commit" and pull_request.get("commit"):
         return f"{key}@{pull_request['commit']}"
     return key

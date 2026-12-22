@@ -1315,3 +1315,39 @@
         (is
          (some-error? "space reviews: team nope is not a team of the tenant"
                       (:errors (spec/parse-tenant (assoc-in tenant-json [:spaces 0 :team] "nope")))))))))
+
+(deftest a-team-cannot-take-over-a-secret-the-tenant-uses
+  (let [tenant
+        (:value (spec/parse-tenant {:llm_connections [{:id "llm" :base_url "https://llm.example" :secret "LLM_KEY" :models ["m"]}]
+                                    :api_clients [{:id "poller" :secret "POLLER_TOKEN"}]
+                                    :secret_hosts {:HOST_TOKEN ["git.example.com"]}
+                                    :teams [{:id "team" :name "T" :repository {:type "inline"}}
+                                            {:id "other" :name "O" :secrets ["GIT_TOKEN"] :repository {:type "inline"}}]}))]
+    (doseq [id ["LLM_KEY" "POLLER_TOKEN" "HOST_TOKEN" "GIT_TOKEN"]]
+      (is
+       (some-error? (str id " is the name of a secret the tenant uses")
+                    (:errors (spec/parse-team-config tenant "team" {:credentials [(assoc team-token :id id)]})))
+       id))))
+
+(deftest inline-files-are-swapped-in-and-left-alone-when-unchanged
+  (let [target
+        (io/file (support/temp-dir) "team")
+
+        version
+        (sources/materialize! target {"prompts/a.md" "one"})
+
+        file
+        (io/file target "prompts/a.md")]
+    (.setLastModified file 1000000)
+    (is
+     (= version
+        (sources/materialize! target {"prompts/a.md" "one"})))
+    (is
+     (= 1000000
+        (.lastModified file)))
+    (is
+     (not= version
+           (sources/materialize! target {"prompts/b.md" "two"})))
+    (is
+     (= [false true ["team"]]
+        [(.exists file) (.exists (io/file target "prompts/b.md")) (vec (.list (.getParentFile target)))]))))

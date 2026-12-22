@@ -66,8 +66,8 @@ class PullRequests(unittest.TestCase):
 
     def test_the_key_is_the_pull_request_or_its_commit(self):
         pr = {"id": 12, "commit": "abc"}
-        self.assertEqual("acme/infrastructure#12", providers.idempotency_key(repository(), pr))
-        self.assertEqual("acme/infrastructure#12@abc",
+        self.assertEqual("admin:acme/infrastructure#12", providers.idempotency_key(repository(), pr))
+        self.assertEqual("admin:acme/infrastructure#12@abc",
                          providers.idempotency_key(repository(review="every-commit"), pr))
 
 

@@ -201,6 +201,22 @@
           (log/warn "Could not request session start" id (ex-message e))))
       false)))
 
+(defn- directory-of
+  "The folder a conversation of a space lives in: the run's the link names,
+   else what the server says; nil (the workspace) when it can't be asked."
+  [system session conversation run-id]
+  (when (get-in session [:labels :space])
+    (cond
+      run-id
+      (links/run-directory run-id)
+
+      conversation
+      (access/guarded nil
+                      (fn []
+                        (some #(when (= conversation (:id %)) (:directory %))
+                              (opencode/conversations (backend/service-url (live/backend-of system) (:id session))
+                                                      (links/secret-key (:settings system) (:id session)))))))))
+
 (defn enter
   [{:keys [settings] :as system} {:keys [path query headers] :as request}]
   (let [[_ sub session-id]
@@ -214,7 +230,10 @@
           (records/one system session-id))
 
         conversation
-        (:conversation query)]
+        (:conversation query)
+
+        run-id
+        (links/parse-id (:run query))]
     (cond
       (nil? identity)
       (redirect 303 (str "/login?next=" (URLEncoder/encode ^String path StandardCharsets/UTF_8)))
@@ -232,7 +251,7 @@
 
       :else
       (redirect 303 (str (links/session-url settings session)
-                         (links/open-path session conversation)
+                         (links/open-path session conversation (directory-of system session conversation run-id))
                          "?" tokens/handoff-param "=" (tokens/handoff-token settings identity (str (:id session))))))))
 
 (defn forward-auth

@@ -9,6 +9,7 @@
             [manager-svc.platform.catalog :as catalog]
             [manager-svc.platform.registry :as registry]
             [manager-svc.platform.spec :as spec]
+            [manager-svc.rows :as rows]
             [manager-svc.platform.state :as state]
             [manager-svc.roles :as roles])
   (:import [java.util.concurrent ConcurrentHashMap]
@@ -94,6 +95,21 @@
    team whose server it is. nil when the team has no such space."
   [system tenant team-id space-id]
   (spec/space-of (tenant-spec system tenant) (team system tenant team-id) space-id))
+
+(defn declared-space
+  "The space a session belongs to as the configuration declares it now: the
+   tenant's (level :tenant) or the one of the team whose server it is; nil
+   when it is gone."
+  [system tenant team-id level space-id]
+  (rows/by-id (if (= :tenant level)
+                (:spaces (tenant-spec system tenant))
+                (:spaces (team system tenant team-id)))
+              space-id))
+
+(defn several-repositories?
+  "True for an SCM source that covers a whole workspace."
+  [scm]
+  (spec/repository-pattern? (:repository scm)))
 
 (defn space-teams
   "Ids of the teams whose workflows may run in a space as `space` answers it."

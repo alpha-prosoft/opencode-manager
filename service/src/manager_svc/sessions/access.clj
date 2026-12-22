@@ -8,11 +8,11 @@
    Sessions a platform run started work with their team's credentials, so
    only the team's members (and tenant admins) may work in them, however
    widely they are shared; others may look at them."
-  (:require [clojure.string :as string]
-            [clojure.tools.logging :as log]
+  (:require [clojure.tools.logging :as log]
             [manager-svc.auth :as auth]
             [manager-svc.credentials.api :as credentials]
             [manager-svc.errors :as errors]
+            [manager-svc.platform.api :as platform]
             [manager-svc.roles :as roles]
             [manager-svc.sessions.aggregate :as aggregate]
             [manager-svc.sessions.live :as live]
@@ -60,24 +60,42 @@
   [viewer session]
   (roles/same-tenant? viewer (:tenant session)))
 
+(defn declared
+  "The session of a space as the space is declared now: who sees it and, for
+   one the tenant opens to several teams, :space-teams. The declaration
+   counts, not what the session was created with, so taking a team out of a
+   space takes its access at once. A space no longer declared is its host
+   team's."
+  [system {:keys [tenant team-id labels] :as session}]
+  (if-let [space-id
+           (:space labels)]
+    (let [level
+          (if (:space-teams labels) :tenant :team)
+
+          space
+          (platform/declared-space system tenant team-id level space-id)]
+      (assoc session
+             :visibility (keyword (or (:visibility space) :team))
+             :space-teams (when (= :tenant level) (:teams space))))
+    session))
+
 (defn- space-member?
-  "True for a member of a team the session's space is opened to: a space of
-   the tenant says which teams share it (label :space-teams, their ids or
-   * for every team of the tenant)."
-  [viewer session]
-  (when-let [teams
-             (get-in session [:labels :space-teams])]
-    (let [mine
-          (roles/claimed-team-ids viewer (:tenant session))]
-      (boolean (if (= "*" teams)
-                 (seq mine)
-                 (some mine (string/split teams #",")))))))
+  "True for a member of a team the session's space is opened to."
+  [viewer {:keys [tenant space-teams]}]
+  (let [mine
+        (roles/claimed-team-ids viewer tenant)]
+    (boolean (if (= "*" space-teams)
+               (seq mine)
+               (some (set mine) space-teams)))))
 
 (defn can-view?
   "Nothing is visible across tenants."
-  [_system session who]
+  [system session who]
   (let [viewer
         (viewer who)
+
+        session
+        (declared system session)
 
         role
         (role viewer session)]
@@ -86,7 +104,7 @@
              (= :tenant (:visibility session))
              (= :admin role)
              (and (= :team (:visibility session))
-                  (or (some? role) (true? (space-member? viewer session))))))))
+                  (or (some? role) (space-member? viewer session)))))))
 
 (defn visible-to
   "The sessions of rows who may see."
@@ -140,7 +158,10 @@
   "Why the viewer may not work in the live session, or nil when they may."
   [system session who]
   (let [viewer
-        (viewer who)]
+        (viewer who)
+
+        session
+        (declared system session)]
     (cond
       (not (same-tenant? viewer session)) :hidden
       (:locked-at session) :locked

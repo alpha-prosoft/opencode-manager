@@ -1,6 +1,7 @@
 (ns manager-svc.sessions.routing-test
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
+            [manager-svc.opencode :as opencode]
             [manager-svc.sessions.fixtures :as fixtures]
             [manager-svc.sessions.links :as links]
             [manager-svc.sessions.routing :as routing]
@@ -154,3 +155,13 @@
        (= [(str (:id team-space) ".example.test") "reviews--alpha--acme.example.test"]
           (get-in (routing/http-route settings {:id (:id team-space) :alias "reviews--alpha--acme"})
                   ["spec" "hostnames"]))))))
+
+(deftest a-link-into-a-space-names-the-run-and-its-conversation
+  (let [run-id
+        "22222222-2222-2222-2222-222222222222"]
+    (is
+     (= (str "/sessions/platform/" session-id "?conversation=ses_1&run=" run-id)
+        (links/entry-path {:id session-id :sub "platform"} {:conversation "ses_1" :run run-id})))
+    (is
+     (= (opencode/web-path (str "/session/workspace/runs/" run-id) "ses_1")
+        (links/open-path {} "ses_1" (links/run-directory run-id))))))

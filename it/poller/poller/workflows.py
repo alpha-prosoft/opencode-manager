@@ -29,12 +29,14 @@ def review_workflow_id(key: str) -> str:
 
 @workflow.defn
 class FollowRun:
-    """Starts a run through the manager and waits for it: {"run-id", "status", "session-url"?, "result"?}."""
+    """Starts a run through the manager and waits for it: {"run-id", "status", "session-url"?, "result"?}.
+    Without a key (a schedule's run) this workflow execution is the key, so a retried call starts nothing twice."""
 
     @workflow.run
     async def run(self, manager: dict, team: str, workflow_id: str, inputs: dict, key: str) -> dict:
         started = await workflow.execute_activity(activities.start_run,
-                                                  args=[manager, team, workflow_id, inputs, key], **CALL)
+                                                  args=[manager, team, workflow_id, inputs,
+                                                        key or f"timer/{workflow.info().run_id}"], **CALL)
         state = started
         deadline = workflow.now() + FOLLOW_FOR
         while state.get("status") not in FINISHED and workflow.now() < deadline:
@@ -60,7 +62,7 @@ class PollRepository:
                     args=[manager, repository["team"], repository["workflow"],
                           {"pull_request": item["pull_request"]["id"]}, item["key"]],
                     id=review_workflow_id(item["key"]),
-                    id_reuse_policy=WorkflowIDReusePolicy.REJECT_DUPLICATE,
+                    id_reuse_policy=WorkflowIDReusePolicy.ALLOW_DUPLICATE_FAILED_ONLY,
                     parent_close_policy=ParentClosePolicy.ABANDON)
                 started.append(item["key"])
             except WorkflowAlreadyStartedError:

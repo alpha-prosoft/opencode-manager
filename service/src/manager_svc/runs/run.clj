@@ -186,6 +186,11 @@
             (workflow! system tenant team-id workflow-id)
 
             _
+            (when (and (:space workflow) (= :private (some-> (:visibility attrs) keyword)))
+              (errors/invalid! (str "This workflow works in the shared space " (:space workflow)
+                                    ": everyone who sees the space sees its runs, so one can't be private")))
+
+            _
             (credentials/require-credentials! (:missing-credentials ctx))
 
             _

@@ -74,12 +74,19 @@
       tenant? :tenant
       :else :team)))
 
+(defn space-of
+  "The shared space the workflow works in, or nil."
+  [workflow]
+  (not-empty (get-in workflow [:spec :space])))
+
 (defn opened
-  "A fresh dialog; nonce tells its replies from those of an earlier one."
+  "A fresh dialog; nonce tells its replies from those of an earlier one. A
+   workflow in a space leaves no choice of who sees the session: whoever
+   sees the space does."
   [{:keys [team-id workflow activity team-session?]} nonce]
   {:team-id team-id :workflow workflow :activity activity
    :team-session? (boolean team-session?)
-   :visibility (default-visibility workflow activity team-session?)
+   :visibility (when-not (space-of workflow) (default-visibility workflow activity team-session?))
    :default-visibility (default-visibility workflow activity team-session?)
    :inputs {} :pull-requests [] :nonce nonce})
 
@@ -238,7 +245,11 @@
     (runs-as-text me team-id team-session?)]
    [RawTypography {:component "dt" :variant "body2" :sx (:context-label theme/sx)} "Shared with"]
    [RawBox {:component "dd"}
-    [visibility-select dialog me]]])
+    (if-let [space (space-of (:workflow dialog))]
+      [RawTypography {:variant "body2" :el-id els/run-dialog-space}
+       (str "Everyone who sees the shared space " space
+            ": it works there beside other runs, with the credentials of the space's team and the tenant.")]
+      [visibility-select dialog me])]])
 
 (defn missing-credentials
   "Names of the credentials the workflow's harness needs from the person

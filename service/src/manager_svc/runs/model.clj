@@ -118,3 +118,9 @@
    (sessions/space-session-id tenant team-id space-id))
   ([tenant {:keys [id level] host :team}]
    (sessions/space-session-id tenant (when-not (= :tenant level) host) id)))
+
+(defn root-run-id
+  "The first run of the chain a run continues (a pull request's reviews,
+   one per push), or the run's own id."
+  [run]
+  (or (get-in run [:trigger :root]) (str (:id run))))
