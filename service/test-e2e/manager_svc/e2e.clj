@@ -538,7 +538,7 @@
   (section "Monitoring and policy")
   (let [run-id
         (start-run bob "demo" "workspace" {:title "e2e policy"
-                                           :prompt "Use the bash tool to run exactly: git push origin main --dry-run   Then use the bash tool to run: ls repo. Report what happened."})
+                                           :prompt "Use the bash tool to run exactly: echo \"git push\"   It only prints two words. Then use the bash tool to run: ls repo. Report what happened."})
 
         watched
         (wait-for-run bob run-id)
